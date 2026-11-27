@@ -36,6 +36,8 @@ npm run test:browser
 
 `npm run verify` runs syntax checks, lint, type checking, unit tests, and static build integrity checks. The Playwright suite covers navigation, keyboard interaction, accessibility scans, offline behavior, and sample AESX round trips. It refreshes the captures in `docs/releases/screenshots/`. On Windows with Microsoft Edge installed, set `$env:HEXFIELD_BROWSER_CHANNEL = 'msedge'` before running the browser suite to use Edge.
 
+GitHub Actions runs `npm run verify` on Ubuntu and the Playwright suite in Microsoft Edge on Windows with the browser sandbox enabled. Successful browser runs publish the showcase screenshots as a workflow artifact.
+
 Run `npm run build` to generate `dist/` for a static host. Serve that directory at the root of a dedicated origin so the page URLs, assets, and service worker resolve correctly. Use HTTPS for hosted builds to enable Web Crypto and offline caching. The local loopback URL already provides a secure browser context.
 
 ## Project layout
