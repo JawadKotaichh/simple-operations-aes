@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "ESNext"],
+    "types": []
+  },
+  "include": ["src/aes.js", "src/secure.js", "src/aesx-draft.js", "src/exercises.js", "src/base64-platform.d.ts"]
+}

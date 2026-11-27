@@ -1,0 +1,44 @@
+HEXFIELD — COMPLETE CODEX HANDOFF V2 (23 NOV 2026)
+================================================
+
+START HERE:
+1. Read this file.
+2. Read HEXFIELD_Master_Implementation_Plan_FINAL_v2.md in full (23 sections).
+3. Read HEXFIELD_Codex_Kickoff_v2.md (copy-ready instructions).
+4. Read HEXFIELD_Project6_Grader_Checklist_v2.md.
+5. Verify the exact Project 6 text in the attached course PDF.
+6. Inspect hexfield_interactive_concept.html (DESIGN REFERENCE, not a production app).
+7. Inspect AES_Studio_Product_Design_V1.md and hexfield_design_research.md for decisions and background.
+8. Begin F0 audit and implement P0 before P1 or P2. Maintain truthful PROGRESS.md and TESTING.md.
+
+CONFIRMED P0 INSTRUCTOR BRIEF:
+  Implement AES-128 using lookup tables. Show each round separately and
+  each expanded round key separately. Accept hexadecimal Message and Key
+  input. Show hexadecimal 4 x 4 byte-state matrices.
+
+LOCKED INTERPRETATION:
+  * S-box + precomputed GF multiplication lookup tables; no T-table mandate
+    in the supplied text. If new written instructor directions appear, adapt.
+  * 16-byte Message, 16-byte Key, 32 hex characters per field.
+  * Round 0 initial AddRoundKey, then ten rounds. No MixColumns in Round 10.
+  * 44 words grouped into 11 separately selectable round keys K0...K10.
+  * Standard AES column-major 4x4 matrix; independent NIST/oracle tests.
+  * A guest/instructor can complete the P0 Showcase without registration.
+
+FULL PHASES:
+  P0 = Correct university AES-128 engine, matrix, key schedule, Showcase.
+  P1 = HEXFIELD visual + interactive Academy/Lab/Playground + vetted local
+       AES-GCM encrypted text/files/batch/receive/Key Center/Vault/offline.
+  P2 = Gated accounts, encrypted direct/group Messenger, hosted links,
+       protected synced cloud storage, notification, devices/recovery.
+
+SECURITY GATES:
+  No true secure Messenger before vetted E2EE protocol and review.
+  No production .aesx release until format/KDF/AEAD interoperability tests.
+  No keys/plaintext synced without explicit protected storage choices.
+  No paid infrastructure or public deployment without user approval.
+
+Do NOT treat screenshots or UI simulations as proof of implementation.
+Do NOT rename HEXFIELD or introduce a fixed global left sidebar.
+
+The file master plan is the source of truth.

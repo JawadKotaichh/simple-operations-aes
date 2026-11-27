@@ -1,0 +1,25 @@
+{
+  "name": "hexfield",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.js",
+    "build": "node scripts/build.js",
+    "check": "node --check src/aes.js && node --check src/app.js && node --check src/secure.js && node --check sw.js && node --check server.js",
+    "verify": "npm run check && npm run lint && npm run typecheck && npm test && npm run build && node scripts/verify-build.js",
+    "test:browser": "node scripts/p0-browser.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint ."
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "axe-core": "4.11.1",
+    "eslint": "9.39.1",
+    "playwright": "1.62.1",
+    "typescript": "5.9.3"
+  }
+}

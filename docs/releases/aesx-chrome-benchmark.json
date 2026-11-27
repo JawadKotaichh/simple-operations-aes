@@ -1,0 +1,62 @@
+{
+  "browser": "157.0.8103.79",
+  "metric": "Sampled V8 used heap plus backing storage delta, excluding native browser process memory and allocations between samples",
+  "runs": [
+    {
+      "mode": "key",
+      "sizesMiB": [
+        25
+      ],
+      "inputBytes": 26214400,
+      "packageCharacters": 34952785,
+      "sealMs": 23,
+      "openMs": 68,
+      "exact": true,
+      "samples": 7,
+      "sampledPeakDeltaBytes": 227262331
+    },
+    {
+      "mode": "key",
+      "sizesMiB": [
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "inputBytes": 26214400,
+      "packageCharacters": 34953093,
+      "sealMs": 23,
+      "openMs": 94,
+      "exact": true,
+      "samples": 6,
+      "sampledPeakDeltaBytes": 227320942
+    },
+    {
+      "mode": "password",
+      "sizesMiB": [
+        1
+      ],
+      "inputBytes": 1048576,
+      "packageCharacters": 1398427,
+      "sealMs": 108,
+      "openMs": 113,
+      "exact": true,
+      "samples": 12,
+      "sampledPeakDeltaBytes": 6037277
+    },
+    {
+      "mode": "password",
+      "sizesMiB": [
+        25
+      ],
+      "inputBytes": 26214400,
+      "packageCharacters": 34952860,
+      "sealMs": 140,
+      "openMs": 175,
+      "exact": true,
+      "samples": 12,
+      "sampledPeakDeltaBytes": 164661213
+    }
+  ]
+}

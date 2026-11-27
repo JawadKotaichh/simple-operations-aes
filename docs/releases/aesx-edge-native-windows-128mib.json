@@ -1,0 +1,105 @@
+{
+  "browser": "158.0.4370.33",
+  "metric": "Sampled V8 used heap plus backing storage delta",
+  "nativeMetric": "Windows counters summed across CDP browser-session PIDs. Working set includes shared pages. Private bytes measure committed private memory.",
+  "v8OldSpaceLimitMiB": 128,
+  "hostMemoryBytes": 51127103488,
+  "runs": [
+    {
+      "mode": "key",
+      "sizesMiB": [
+        25
+      ],
+      "inputBytes": 26214400,
+      "packageCharacters": 34952785,
+      "sealMs": 36,
+      "openMs": 37,
+      "exact": true,
+      "samples": 4,
+      "sampledPeakDeltaBytes": 192274289,
+      "native": {
+        "expectedProcesses": 8,
+        "minimumObservedProcesses": 8,
+        "samples": 5,
+        "largestSampleGapMs": 94,
+        "baselineWorkingSetBytes": 902955008,
+        "sampledPeakWorkingSetBytes": 1051893760,
+        "baselinePrivateBytes": 530718720,
+        "sampledPeakPrivateBytes": 680656896
+      }
+    },
+    {
+      "mode": "key",
+      "sizesMiB": [
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "inputBytes": 26214400,
+      "packageCharacters": 34953093,
+      "sealMs": 23,
+      "openMs": 47,
+      "exact": true,
+      "samples": 4,
+      "sampledPeakDeltaBytes": 113613008,
+      "native": {
+        "expectedProcesses": 8,
+        "minimumObservedProcesses": 8,
+        "samples": 5,
+        "largestSampleGapMs": 76,
+        "baselineWorkingSetBytes": 938332160,
+        "sampledPeakWorkingSetBytes": 1052315648,
+        "baselinePrivateBytes": 565714944,
+        "sampledPeakPrivateBytes": 680771584
+      }
+    },
+    {
+      "mode": "password",
+      "sizesMiB": [
+        1
+      ],
+      "inputBytes": 1048576,
+      "packageCharacters": 1398427,
+      "sealMs": 74,
+      "openMs": 96,
+      "exact": true,
+      "samples": 5,
+      "sampledPeakDeltaBytes": 9156053,
+      "native": {
+        "expectedProcesses": 8,
+        "minimumObservedProcesses": 8,
+        "samples": 6,
+        "largestSampleGapMs": 101,
+        "baselineWorkingSetBytes": 937713664,
+        "sampledPeakWorkingSetBytes": 944033792,
+        "baselinePrivateBytes": 565096448,
+        "sampledPeakPrivateBytes": 572076032
+      }
+    },
+    {
+      "mode": "password",
+      "sizesMiB": [
+        25
+      ],
+      "inputBytes": 26214400,
+      "packageCharacters": 34952860,
+      "sealMs": 81,
+      "openMs": 97,
+      "exact": true,
+      "samples": 6,
+      "sampledPeakDeltaBytes": 190873290,
+      "native": {
+        "expectedProcesses": 8,
+        "minimumObservedProcesses": 8,
+        "samples": 7,
+        "largestSampleGapMs": 108,
+        "baselineWorkingSetBytes": 904241152,
+        "sampledPeakWorkingSetBytes": 1051815936,
+        "baselinePrivateBytes": 531554304,
+        "sampledPeakPrivateBytes": 680194048
+      }
+    }
+  ]
+}

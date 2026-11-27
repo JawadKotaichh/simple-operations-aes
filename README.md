@@ -1,0 +1,58 @@
+# HEXFIELD
+
+HEXFIELD is a browser-based AES-128 workshop for EECE 455/632 Project 6. It lets students step through the cipher, inspect the key schedule, practice individual operations, and compare the effects of changing a message or key. The local app requires no account.
+
+## Run locally
+
+Install Node.js 20 or later and run these commands from the repository root.
+
+```sh
+npm ci
+npm start
+```
+
+Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Press `Ctrl+C` to stop the server. If port 4173 is busy, set `PORT` before starting. For example, in PowerShell run `$env:PORT = '4174'` and then `npm start`.
+
+## Explore the app
+
+| Page | What you can do |
+| --- | --- |
+| `/` | Choose a starting point or open the AES Lab. |
+| `/lab` | Trace AES-128 encryption round by round, inspect individual bytes, and review all 11 round keys and 44 expanded words. `/showcase` and `/explore` also open the Lab. |
+| `/academy` | Work through nine lessons with computed examples, practice exercises, and a mastery challenge. |
+| `/playground` | Run a trace, compare two executions, and measure the effect of flipping a bit. |
+| `/protect` | Encrypt and open sample text or files with draft AESX packages. Manage local sample packages and keys. |
+| `/help` | Find tool guidance and reference verification. |
+
+For a quick lab check, enter the message `00112233445566778899AABBCCDDEEFF` and key `000102030405060708090A0B0C0D0E0F` in hex. Select **Compute trace**. The expected ciphertext is `69C4E0D86A7B0430D8CDB78070B4C55A`. Follow the full instructor walkthrough in the [Project 6 evaluator guide](docs/academic/evaluator-guide.md).
+
+## Verify and build
+
+```sh
+npm run verify
+npx playwright install chromium
+npm run test:browser
+```
+
+`npm run verify` runs syntax checks, lint, type checking, unit tests, and static build integrity checks. The Playwright suite covers navigation, keyboard interaction, accessibility scans, offline behavior, and sample AESX round trips. It refreshes the captures in `docs/releases/screenshots/`. On Windows with Microsoft Edge installed, set `$env:HEXFIELD_BROWSER_CHANNEL = 'msedge'` before running the browser suite to use Edge.
+
+Run `npm run build` to generate `dist/` for a static host. Serve that directory at the root of a dedicated origin so the page URLs, assets, and service worker resolve correctly. Use HTTPS for hosted builds to enable Web Crypto and offline caching. The local loopback URL already provides a secure browser context.
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| `src/aes.js` | Educational AES-128, key expansion, lookup tables, and trace output. |
+| `src/app.js`, `src/navigation.js`, `src/exercises.js` | Browser UI, routing, and Academy exercises. |
+| `src/aesx-draft.js`, `src/protect-preview.js` | Draft AESX package codec and Encrypt & Open workflows. |
+| `server.js`, `sw.js`, `scripts/` | Loopback server, offline app shell, and build and browser checks. |
+| `test/`, `docs/`, `handoff/` | Automated tests, project records, and original design handoff materials. |
+
+The Lab and Playground reveal intermediate AES values. Use public examples in those tools and sample data in Encrypt & Open. The AESX format and size limits are provisional. [AESX format proposal](docs/decisions/aesx-v1-proposal.md).
+
+## Project records
+
+- [Project 6 requirements](docs/academic/project-6-requirements.md) and [evaluator guide](docs/academic/evaluator-guide.md)
+- [P0 readiness and verification evidence](docs/releases/p0-readiness.md)
+- [P1 preview and remaining acceptance work](docs/releases/p1-preview.md)
+- [Changelog](CHANGELOG.md) and [open questions](OPEN_QUESTIONS.md)
