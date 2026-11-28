@@ -20,10 +20,11 @@
 - [ ] Close the AESX security and compatibility review and sign off full P1 release acceptance.
 
 ## P2 — approved local pilot (after P1 engineering and security prerequisites)
-- [ ] Set up local federation-disabled Matrix homeserver, maintained SDK with Rust/WASM crypto and Element Web interoperability.
-- [ ] Implement and test accounts, devices, authentication, verification and recovery with user-held secrets or trusted devices.
-- [ ] Implement and test encrypted direct/group chat, attachments, identity changes and membership/key-epoch transitions.
-- [ ] Implement local protected sharing, revocation/expiry, encrypted sync, conflict handling and privacy-first notifications.
+- The synthetic-data implementation and verified journeys are documented in [P2 pilot evidence](docs/releases/p2-pilot.md). P1 AESX compatibility and independent P2 acceptance remain open.
+- [x] Set up local federation-disabled Matrix homeserver, maintained SDK with Rust/WASM crypto and Element Web interoperability.
+- [x] Implement and test pilot password sign-in, devices, verification and recovery with user-held secrets or trusted devices.
+- [x] Implement and test encrypted direct/group chat, attachments, identity changes and membership/key-epoch transitions.
+- [x] Implement protected sharing, revocation/expiry, automatic encrypted workshop sync, conflict handling and generic notifications.
 - [ ] Test actual unverified-device room-key behavior, authorization isolation, offline delivery, tamper, backups and recovery.
 - [ ] Complete integrated threat model, security review and local release evidence.
 

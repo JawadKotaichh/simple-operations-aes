@@ -1,5 +1,6 @@
 import { binaryExercise, generatedExercise } from './exercises.js';
 import { initializeNavigation, navigateTo, pageLink } from './navigation.js';
+import { setupWorkshopBridge, workshopValue } from './workshop-sync.js';
 import {parseAsciiBlock, parseBlock, serialize, stateMatrix, encryptBlock, decryptBlock, shiftRows, SBOX, MUL2, MUL3, hammingDistance} from './aes.js';
 const $ = id => document.getElementById(id);
 const goalLinks = document.querySelector('.goal-links');
@@ -1159,6 +1160,37 @@ function readTopicIndices(target, source) {
     if (Number.isInteger(index) && index >= 0 && index < lessons.length) target.add(index);
   }
 }
+function assignWorkshopProgress(value) {
+  for (const [target, source] of [[completedLessons, value.completed], [reviewedLessons, value.reviewed], [practicedLessons, value.practiced]]) {
+    target.clear();
+    readTopicIndices(target, source);
+  }
+  practiceAttempts.splice(0, practiceAttempts.length, ...value.practiceAttempts);
+  hintUses.splice(0, hintUses.length, ...value.hintUses);
+  challengeBest = value.challengeBest;
+  lastChallengeMisses = value.lastChallengeMisses;
+}
+setupWorkshopBridge($('connect-workshop-sync'), {
+  experiment: {
+    key: recipeKey,
+    apply(value) {
+      recipes = value ?? [];
+      renderRecipes();
+      recipeStatus.textContent = 'Public recipes updated from Cloud Vault.';
+    },
+  },
+  progress: {
+    key: storageKey,
+    apply(value) {
+      if (value) {
+        assignWorkshopProgress(workshopValue('progress', value));
+        renderLesson();
+        renderRemediation();
+      } else resetLearningProgress();
+      $('progress-status').textContent = 'Progress updated from Cloud Vault.';
+    },
+  },
+});
 try {
   const stored = JSON.parse(localStorage.getItem(storageKey) || 'null');
   if (stored && typeof stored === 'object') {
@@ -1213,9 +1245,27 @@ function resetLearningProgress() {
   renderRemediation();
 }
 window.addEventListener('storage', event => {
-  if (event.storageArea !== localStorage || (event.key !== storageKey && event.key !== null) || event.newValue !== null) return;
-  resetLearningProgress();
-  $('progress-status').textContent = 'Saved progress was removed in another tab.';
+  if (event.storageArea !== localStorage) return;
+  if (event.key === recipeKey || event.key === null) {
+    try {
+      recipes = workshopValue('experiment', JSON.parse(event.newValue ?? 'null')) ?? [];
+      renderRecipes();
+    } catch { /* A malformed write in another tab leaves the current recipes visible. */ }
+  }
+  if (event.key !== storageKey && event.key !== null) return;
+  if (event.newValue === null) {
+    resetLearningProgress();
+    $('progress-status').textContent = 'Saved progress was removed in another tab.';
+    return;
+  }
+  try {
+    const value = workshopValue('progress', JSON.parse(event.newValue));
+    if (!value) return;
+    assignWorkshopProgress(value);
+    renderLesson();
+    renderRemediation();
+    $('progress-status').textContent = 'Progress updated from another tab.';
+  } catch { /* A malformed write in another tab leaves the current progress visible. */ }
 });
 $('clear-progress').addEventListener('click', () => {
   resetLearningProgress();
@@ -2038,8 +2088,8 @@ async function showConnectivity() {
   try {
     // Keep this cache name and shell list aligned with the service worker.
     const names = await caches.keys();
-    if (!names.includes('hexfield-shell-v51')) throw new Error('Shell cache missing');
-    const cache = await caches.open('hexfield-shell-v51');
+    if (!names.includes('hexfield-shell-v52')) throw new Error('Shell cache missing');
+    const cache = await caches.open('hexfield-shell-v52');
     const required = ['/', '/index.html', '/style.css', '/src/app.js', '/src/navigation.js', '/src/exercises.js', '/src/aes.js', '/src/aesx-draft.js', '/src/protect-preview.js'];
     const cached = await Promise.all(required.map(path => cache.match(new URL(path, location.origin).href)));
     if (run !== connectivityCheck) return;

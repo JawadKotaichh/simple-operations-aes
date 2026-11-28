@@ -16,6 +16,7 @@ const routes = new Map([
   ['/sw.js', ['sw.js', javascript]],
   ['/src/app.js', ['src/app.js', javascript]],
   ['/src/navigation.js', ['src/navigation.js', javascript]],
+  ['/src/workshop-sync.js', ['src/workshop-sync.js', javascript]],
   ['/src/exercises.js', ['src/exercises.js', javascript]],
   ['/src/aesx-draft.js', ['src/aesx-draft.js', javascript]],
   ['/src/protect-preview.js', ['src/protect-preview.js', javascript]],

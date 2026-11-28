@@ -1,2 +1,6 @@
 dist/
 node_modules/
+pilot/.env
+pilot/*.sqlite*
+/pilot/vapid.json
+/pilot/synapse/__pycache__/

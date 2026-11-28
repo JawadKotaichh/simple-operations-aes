@@ -1,0 +1,116 @@
+import os
+from ipaddress import IPv4Address
+from pathlib import Path
+from urllib.parse import urlsplit
+import secrets
+import subprocess
+import sys
+
+import yaml
+
+os.umask(0o077)
+data = Path("/data")
+data.mkdir(exist_ok=True)
+config_path = data / "homeserver.yaml"
+log_path = data / "log.yaml"
+
+def secret(name):
+    path = data / name
+    if not path.exists():
+        path.write_text(secrets.token_urlsafe(48), encoding="utf-8")
+    return path.read_text(encoding="utf-8").strip()
+
+name = "hexfield.local"
+retention = os.environ.get("MESSAGE_RETENTION", "30d")
+config = {
+    "server_name": name,
+    "public_baseurl": "http://127.0.0.1:4174/",
+    "listeners": [{"port": 8008, "tls": False, "type": "http",
+                   "resources": [{"names": ["client"], "compress": False}]}],
+    "database": {
+        "name": "psycopg2",
+        "args": {
+            "user": "synapse", "password": os.environ["PILOT_DB_PASSWORD"],
+            "dbname": "synapse", "host": "postgres", "port": 5432,
+        },
+    },
+    "log_config": str(log_path),
+    "signing_key_path": str(data / "matrix.signing.key"),
+    "registration_shared_secret": secret("registration.secret"),
+    "macaroon_secret_key": secret("macaroon.secret"),
+    "form_secret": secret("form.secret"),
+    "enable_registration": False,
+    "allow_guest_access": False,
+    "federation_domain_whitelist": [],
+    "trusted_key_servers": [],
+    "allow_public_rooms_without_auth": False,
+    "allow_public_rooms_over_federation": False,
+    "allow_profile_lookup_over_federation": False,
+    "enable_3pid_lookup": False,
+    "enable_authenticated_media": True,
+    "url_preview_enabled": False,
+    "report_stats": False,
+    "rc_login": {
+        "address": {"per_second": 0.5, "burst_count": 20},
+        "account": {"per_second": 0.3, "burst_count": 5},
+        "failed_attempts": {"per_second": 0.1, "burst_count": 3},
+    },
+    "rc_message": {"per_second": 2, "burst_count": 30},
+    "max_upload_size": "25M",
+    "media_store_path": str(data / "media"),
+    "media_retention": {"local_media_lifetime": retention},
+    "retention": {
+        "enabled": True,
+        "default_policy": {"max_lifetime": retention},
+        "allowed_lifetime_max": retention,
+        "purge_jobs": [{"interval": os.environ.get("MESSAGE_PURGE_INTERVAL", "15m")}],
+    },
+    "modules": [{
+        "module": "policy.PilotPolicy",
+        "config": {
+            "server_name": name,
+            "max_devices": int(os.environ.get("MAX_TRUSTED_DEVICES", "5")),
+            "max_participants": int(os.environ.get("MAX_GROUP_PARTICIPANTS", "25")),
+            "account_lifecycle": "/account-lifecycle",
+        },
+    }],
+}
+if os.environ.get("PILOT_PUSH_SUBJECT"):
+    address = IPv4Address(os.environ["PILOT_PUSH_GATEWAY_IP"])
+    config["ip_range_whitelist"] = [f"{address}/32"]
+issuer = os.environ.get("PILOT_OIDC_ISSUER")
+if issuer:
+    parsed = urlsplit(issuer)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("Configure an HTTPS OpenID Connect issuer")
+    config["sso"] = {"client_whitelist": ["http://127.0.0.1:4174/"]}
+    assurance_claim = os.environ.get("PILOT_OIDC_ASSURANCE_CLAIM", "acr")
+    assurance_value = os.environ["PILOT_OIDC_ASSURANCE_VALUE"]
+    provider = {
+        "idp_id": "hexfield",
+        "idp_name": "Passkey provider",
+        "issuer": issuer,
+        "client_id": os.environ["PILOT_OIDC_CLIENT_ID"],
+        "client_secret": os.environ["PILOT_OIDC_CLIENT_SECRET"],
+        "pkce_method": "always",
+        "scopes": ["openid", "email", "profile"],
+        "allow_existing_users": False,
+        "user_mapping_provider": {"config": {"localpart_template": "idp_{{ user.sub }}"}},
+        "attribute_requirements": [
+            {"attribute": assurance_claim, "value": assurance_value},
+        ],
+    }
+    if assurance_claim == "acr":
+        provider["additional_authorization_parameters"] = {"acr_values": assurance_value}
+    config["oidc_providers"] = [provider]
+config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+log_path.write_text(yaml.safe_dump({
+    "version": 1,
+    "formatters": {"brief": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "brief"}},
+    "loggers": {"synapse.access.http.8008": {"level": "ERROR"}},
+    "root": {"level": "WARNING", "handlers": ["console"]},
+}), encoding="utf-8")
+command = [sys.executable, "-m", "synapse.app.homeserver", "-c", str(config_path)]
+subprocess.run([*command, "--generate-keys"], check=True)
+os.execv(sys.executable, command)

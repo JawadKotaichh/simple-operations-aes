@@ -553,7 +553,7 @@ try {
   await page.locator('#round-next').click();
   await page.getByText('View all 44 expanded words').click();
   await mkdir('docs/releases/screenshots', { recursive: true });
-  await page.locator('#results').screenshot({ path: 'docs/releases/screenshots/p0-desktop.png' });
+  if (!process.env.HEXFIELD_SKIP_SCREENSHOTS) await page.locator('#results').screenshot({ path: 'docs/releases/screenshots/p0-desktop.png' });
 
   await page.getByRole('button', { name: 'Guided presentation' }).click();
   for (let i = 0; i < 3; i++) await page.locator('#guide-next').click();
@@ -574,7 +574,7 @@ try {
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await page.locator('#connectivity').getByText(/Offline app available/).waitFor();
   await page.evaluate(async () => {
-    const cache = await caches.open('hexfield-shell-v51');
+    const cache = await caches.open('hexfield-shell-v52');
     window.savedOfflineModule = await cache.match('/src/aes.js');
     await cache.delete('/src/aes.js');
     window.dispatchEvent(new Event('online'));
@@ -591,7 +591,7 @@ try {
   }), true);
   await context.setOffline(false);
   await page.evaluate(async () => {
-    const cache = await caches.open('hexfield-shell-v51');
+    const cache = await caches.open('hexfield-shell-v52');
     await cache.put('/src/aes.js', window.savedOfflineModule);
     await caches.delete('unrelated-fallback-test');
     window.dispatchEvent(new Event('online'));
@@ -613,7 +613,7 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.getByRole('button', { name: 'Switch to dark theme' }).click();
   await page.locator('#round-label').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: 'docs/releases/screenshots/p0-mobile.png' });
+  if (!process.env.HEXFIELD_SKIP_SCREENSHOTS) await page.screenshot({ path: 'docs/releases/screenshots/p0-mobile.png' });
   await page.locator('#lab-mode').selectOption('Watch');
   await page.locator('#play-reset').click();
   await page.locator('#play-forward').click();
@@ -2300,7 +2300,7 @@ try {
   }));
   await migrationPage.goto(origin + '/migration-seed');
   await migrationPage.evaluate(async () => {
-    const oldCache = await caches.open('hexfield-shell-v50');
+    const oldCache = await caches.open('hexfield-shell-v51');
     await oldCache.put('/old-shell', new Response('old'));
     const unrelated = await caches.open('unrelated-test-cache');
     await unrelated.put('/unrelated', new Response('unrelated'));
@@ -2318,10 +2318,10 @@ try {
   }));
   await migrationPage.goto(origin + '/');
   await migrationPage.evaluate(() => navigator.serviceWorker.ready.then(() => true));
-  await migrationPage.waitForFunction(async () => !(await caches.keys()).includes('hexfield-shell-v50'));
+  await migrationPage.waitForFunction(async () => !(await caches.keys()).includes('hexfield-shell-v51'));
   const migratedCaches = await migrationPage.evaluate(() => caches.keys());
-  assert.equal(migratedCaches.includes('hexfield-shell-v50'), false);
-  assert.equal(migratedCaches.includes('hexfield-shell-v51'), true);
+  assert.equal(migratedCaches.includes('hexfield-shell-v51'), false);
+  assert.equal(migratedCaches.includes('hexfield-shell-v52'), true);
   assert.equal(migratedCaches.includes('unrelated-test-cache'), true);
   await migrationPage.locator('#vault-list').getByText(/Existing package/).waitFor();
   await migrationPage.locator('#protected-key-list').getByRole('option', { name: 'Existing key' }).waitFor({ state: 'attached' });

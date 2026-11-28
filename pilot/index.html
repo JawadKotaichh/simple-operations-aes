@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>HEXFIELD Connected Pilot</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/client.js"></script>
+</head>
+<body>
+<header><strong>HEXFIELD</strong><span>Connected pilot</span><span id="connection" role="status"></span><a href="http://127.0.0.1:4173/">Offline workshop</a></header>
+<main>
+  <h1>Connected workspace</h1>
+  <p>Use synthetic messages and files in this local pilot.</p>
+  <p id="status" role="status" aria-live="polite">Loading local policy…</p>
+  <section id="redeem" hidden aria-labelledby="redeem-heading">
+    <h2 id="redeem-heading">Download protected package</h2>
+    <p>Open the downloaded AESX package in Receive using the secret provided separately by the sender.</p>
+    <button id="redeem-button" type="button">Download ciphertext</button>
+  </section>
+  <section id="signin" hidden aria-labelledby="signin-heading">
+    <h2 id="signin-heading">Matrix account</h2>
+    <form id="login">
+      <label>Local username <input name="username" autocomplete="username" required maxlength="255"></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="1024"></label>
+      <label>Device name <input name="device" value="HEXFIELD browser" required maxlength="60"></label>
+      <button>Sign in and enroll this browser</button>
+    </form>
+    <p id="passkey-signin" hidden><a id="passkey-link" href="/">Sign in with your passkey provider</a>. Use your provider’s account recovery if you lose your sign-in method.</p>
+    <p>Use a provisioned pilot account. A new browser needs approval from a trusted device or a recovery key to restore access.</p>
+  </section>
+  <div id="workspace" hidden>
+    <nav aria-label="Workspace">
+      <button type="button" data-page="messenger" aria-pressed="true">Messenger</button>
+      <button type="button" data-page="vault" aria-pressed="false">Cloud Vault</button>
+      <button type="button" data-page="shares" aria-pressed="false">Secure Links</button>
+      <button type="button" data-page="account" aria-pressed="false">Account and privacy</button>
+    </nav>
+    <div id="verification" class="panel" hidden aria-live="polite"></div>
+    <div id="account-reauth" class="panel" hidden aria-live="polite"></div>
+    <section id="messenger" aria-labelledby="messenger-heading">
+      <h2 id="messenger-heading" tabindex="-1">Messenger</h2>
+      <div class="columns">
+        <div>
+          <form id="create-room">
+            <label>Conversation type <select name="type"><option value="direct">Direct message</option><option value="group">Group</option></select></label>
+            <label>Group name <input name="name" maxlength="80"></label>
+            <label>Invite Matrix IDs <input name="members" placeholder="@alice:hexfield.local" maxlength="4000"></label>
+            <button>Create encrypted room</button>
+          </form>
+          <h3>Conversations</h3>
+          <ul id="rooms"></ul>
+        </div>
+        <div id="conversation" hidden>
+          <h3 id="room-title"></h3>
+          <p id="room-state" role="status"></p>
+          <div id="room-actions" class="actions"></div>
+          <div id="joined" hidden>
+            <details><summary>People and identity</summary><ul id="members"></ul>
+              <form id="invite"><label>Matrix ID <input name="user" required maxlength="255"></label><button>Invite</button></form>
+            </details>
+            <label>Search decrypted messages in this browser <input id="search" type="search" maxlength="500"></label>
+            <button id="earlier" type="button">Load earlier messages</button>
+            <ol id="timeline" aria-label="Room messages"></ol>
+            <p id="compose-context" role="status"></p>
+            <form id="compose"><fieldset>
+              <label>Message <textarea name="body" rows="3" maxlength="8000"></textarea></label>
+              <label>Optional attachment <input name="attachment" type="file"></label>
+              <div class="actions"><button>Send encrypted</button><button id="cancel-compose" type="button" hidden>Cancel reply or edit</button></div></fieldset>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="vault" hidden aria-labelledby="vault-heading">
+      <h2 id="vault-heading" tabindex="-1">Cloud Vault</h2>
+      <details id="workshop-sync-panel">
+        <summary>Automatic Workshop sync</summary>
+        <p>Open this page from Help in the offline workshop. Enable individual categories in Account and privacy, then unlock sync with the same passphrase on each device.</p>
+        <form id="workshop-unlock">
+          <label>Workshop sync passphrase <input name="secret" type="password" minlength="12" maxlength="1024" autocomplete="off" required></label>
+          <button>Unlock Workshop sync</button>
+        </form>
+        <p id="workshop-connection" role="status"></p>
+        <button id="workshop-lock" type="button" hidden>Stop Workshop sync</button>
+        <ul id="workshop-states"></ul>
+      </details>
+      <p>Choose the categories you want to upload from this browser. Import exported workshop files individually. To open a record on a new device, keep its AESX secret.</p>
+      <form id="vault-upload">
+        <label>Category <select name="kind"><option value="package">AESX package</option><option value="experiment">Experiment export</option><option value="progress">Lesson progress export</option></select></label>
+        <label>File <input name="file" type="file" required></label>
+        <label>Passphrase for experiment or lesson export <input type="password" name="password" maxlength="1024" autocomplete="off"></label>
+        <label>Save as <select name="record"><option value="">New record</option></select></label>
+        <button>Review and upload</button>
+      </form>
+      <div id="conflict" hidden class="panel"></div>
+      <p id="storage"></p>
+      <button id="refresh-vault" type="button">Refresh records</button>
+      <ul id="records"></ul>
+    </section>
+    <section id="shares" hidden aria-labelledby="shares-heading">
+      <h2 id="shares-heading" tabindex="-1">Secure Links</h2>
+      <p>Links let anyone who has them retrieve ciphertext. Send the decryption secret separately. A request counts when the server authorizes it, even if the download is interrupted.</p>
+      <form id="link-create">
+        <label>AESX package <input type="file" name="file" accept=".aesx" required></label>
+        <label>Expiry in hours <input type="number" name="hours" min="1" required></label>
+        <label>Maximum retrieval requests <input type="number" name="requests" min="1" max="100" placeholder="Unlimited"></label>
+        <button>Create retrieval link</button>
+      </form>
+      <label id="share-result" hidden>New link <input id="share-url" type="url" readonly></label>
+      <button id="refresh-links" type="button">Refresh links</button>
+      <ul id="links"></ul>
+    </section>
+    <section id="account" hidden aria-labelledby="account-heading">
+      <h2 id="account-heading" tabindex="-1">Account and privacy</h2>
+      <p id="identity"></p>
+      <p id="backup"></p>
+      <p>After both the recovery key and trusted devices are lost, older messages may be permanently inaccessible.</p>
+      <div class="actions">
+        <button id="refresh-devices" type="button">Refresh devices</button>
+        <button id="verify-device" type="button">Request device verification</button>
+        <button id="restore-local-backup" type="button">Restore backup shared by trusted device</button>
+        <button id="logout" type="button">Sign out and revoke this session</button>
+      </div>
+      <ul id="devices"></ul>
+      <form id="revoke-others">
+        <label>Account password <input type="password" name="password" autocomplete="current-password"></label>
+        <button>Revoke all other sessions</button>
+      </form>
+      <form id="revoke-device" hidden>
+        <p id="revoke-target"></p>
+        <label>Account password <input type="password" name="password" autocomplete="current-password"></label>
+        <button>Revoke selected device</button>
+      </form>
+      <form id="setup-recovery">
+        <label>Account password for initial identity setup <input type="password" name="password" autocomplete="current-password"></label>
+        <button>Set up encrypted recovery</button>
+      </form>
+      <label id="recovery-result" hidden>Save this recovery key in a safe place <input id="generated-recovery" type="text" readonly></label>
+      <button id="clear-recovery" type="button" hidden>Hide recovery key</button>
+      <form id="restore-recovery">
+        <label>User-held recovery key <input type="password" name="secret" autocomplete="off" required></label>
+        <button>Restore cryptographic access</button>
+      </form>
+      <fieldset>
+        <legend>This browser’s preferences</legend>
+        <label><input id="notifications" type="checkbox"> Generic in-app activity notices</label>
+        <label><input id="receipts" type="checkbox"> Send read receipts when I mark a room read</label>
+        <label><input type="checkbox" data-sync="package"> Enable upload of AESX packages</label>
+        <label><input type="checkbox" data-sync="experiment"> Enable upload of experiment exports</label>
+        <label><input type="checkbox" data-sync="progress"> Enable upload of lesson progress exports</label>
+      </fieldset>
+      <h3>Activity</h3>
+      <div id="push-preferences" hidden>
+        <p>Background notifications use your browser's push service. The alert contains only a generic activity message.</p>
+        <button id="push-enable" type="button">Enable background notifications</button>
+        <button id="push-disable" type="button">Disable background notifications</button>
+      </div>
+      <ul id="activity"></ul>
+      <div class="actions"><button id="clear-activity" type="button">Clear activity</button><button id="export-account" type="button">Export account metadata</button><button id="clear-cloud" type="button">Delete my Vault records and links</button></div>
+      <details>
+        <summary>Delete this account</summary>
+        <p>This deactivates your Matrix account, revokes sessions and deletes hosted Vault records and shares. The homeserver queues removal of your uploaded attachments. Recipient copies and retained backups may persist.</p>
+        <form id="delete-account">
+          <label>Type your complete Matrix account ID <input name="confirmation" required autocomplete="off"></label>
+          <label>Account password <input type="password" name="password" autocomplete="current-password"></label>
+          <button>Delete my account</button>
+        </form>
+      </details>
+      <p id="element-peer"></p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

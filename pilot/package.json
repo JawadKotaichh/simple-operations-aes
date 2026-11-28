@@ -1,0 +1,19 @@
+{
+  "name": "hexfield-pilot",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node server.mjs",
+    "test": "node --test checks/storage.mjs checks/connected.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "matrix-encrypt-attachment": "1.0.3",
+    "matrix-js-sdk": "45.2.0",
+    "web-push": "4.0.0"
+  }
+}

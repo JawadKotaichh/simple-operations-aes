@@ -1,5 +1,5 @@
-const CACHE='hexfield-shell-v51';
-const SHELL=['./','./index.html','./style.css','./src/app.js','./src/navigation.js','./src/exercises.js','./src/aes.js','./src/aesx-draft.js','./src/protect-preview.js'];
+const CACHE='hexfield-shell-v52';
+const SHELL=['./','./index.html','./style.css','./src/app.js','./src/navigation.js','./src/workshop-sync.js','./src/exercises.js','./src/aes.js','./src/aesx-draft.js','./src/protect-preview.js'];
 const PAGES=['/lab','/showcase','/explore','/academy','/playground','/protect','/help'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('hexfield-shell-')&&key!==CACHE).map(key=>caches.delete(key))))));

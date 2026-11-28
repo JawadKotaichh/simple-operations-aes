@@ -58,3 +58,7 @@ The Lab and Playground reveal intermediate AES values. Use public examples in th
 - [P0 readiness and verification evidence](docs/releases/p0-readiness.md)
 - [P1 preview and remaining acceptance work](docs/releases/p1-preview.md)
 - [Changelog](CHANGELOG.md) and [open questions](OPEN_QUESTIONS.md)
+
+## Connected pilot
+
+The local P2 workspace includes Matrix messaging, Cloud Vault, and Secure Links. See [Connected pilot setup](pilot/README.md) and the [release acceptance record](docs/releases/p2-pilot.md).

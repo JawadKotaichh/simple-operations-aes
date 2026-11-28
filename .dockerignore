@@ -1,0 +1,8 @@
+.git
+dist
+node_modules
+pilot/.env
+pilot/*.sqlite*
+pilot/vapid.json
+pilot/dist
+pilot/node_modules

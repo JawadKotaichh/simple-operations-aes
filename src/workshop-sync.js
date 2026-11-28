@@ -1,0 +1,63 @@
+export const PILOT_ORIGIN = 'http://127.0.0.1:4174';
+export const WORKSHOP_ORIGIN = 'http://127.0.0.1:4173';
+export const WORKSHOP_CHANNEL = 'hexfield-workshop-v1';
+export const WORKSHOP_CATEGORIES = ['progress', 'experiment'];
+
+const topicCount = 9;
+const bounded = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max;
+const indices = (value, cap) => Array.isArray(value) ?
+  [...new Set(value.filter(index => bounded(index, cap)))].sort((a, b) => a - b) : [];
+const counts = value => Array.from({ length: topicCount }, (_, index) => bounded(value?.[index], 10000) ? value[index] : 0);
+
+export function workshopValue(kind, value) {
+  if (value === null) return null;
+  if (kind === 'experiment' && Array.isArray(value)) {
+    const recipes = value.filter(recipe => recipe?.fixture === 'fips-197-aes128-v1' &&
+      ['message', 'key'].includes(recipe.target) && bounded(recipe.bit, 127)).slice(0, 12);
+    return recipes.length ? recipes.map(({ fixture, target, bit }) => ({ fixture, target, bit })) : null;
+  }
+  if (kind === 'progress' && value && typeof value === 'object' && !Array.isArray(value)) {
+    return {
+      completed: indices(value.completed, topicCount - 1),
+      reviewed: indices(value.reviewed, topicCount - 1),
+      practiced: indices(value.practiced, topicCount - 1),
+      practiceAttempts: counts(value.practiceAttempts),
+      hintUses: counts(value.hintUses),
+      challengeBest: bounded(value.challengeBest, 10) ? value.challengeBest : 0,
+      lastChallengeMisses: Array.isArray(value.lastChallengeMisses) ? indices(value.lastChallengeMisses, 9) : null,
+    };
+  }
+  throw new Error('Invalid workshop snapshot.');
+}
+
+export function setupWorkshopBridge(control, connections) {
+  let pilot;
+  control.addEventListener('click', () => {
+    const hint = document.getElementById('workshop-sync-status');
+    if (location.origin !== WORKSHOP_ORIGIN) {
+      hint.textContent = 'Use the workshop at ' + WORKSHOP_ORIGIN + ' to connect.';
+      return;
+    }
+    pilot = window.open(PILOT_ORIGIN + '/#workshop', '_blank');
+    hint.textContent = pilot ? 'Switch to the connected workspace and unlock Workshop sync.' : 'Allow the connected workspace to open in a new tab.';
+  });
+  window.addEventListener('message', event => {
+    if (!pilot || event.source !== pilot || event.origin !== PILOT_ORIGIN) return;
+    const { channel, nonce, kind, action, value, expected } = event.data ?? {};
+    if (channel !== WORKSHOP_CHANNEL || !WORKSHOP_CATEGORIES.includes(kind) || !/^[a-f\d-]{36}$/.test(nonce ?? '')) return;
+    const connection = connections[kind];
+    try {
+      const current = workshopValue(kind, JSON.parse(localStorage.getItem(connection.key) ?? 'null'));
+      if (action === 'write') {
+        if (JSON.stringify(current) !== expected) throw new Error('Workshop data changed while syncing.');
+        const next = workshopValue(kind, value);
+        if (next === null) localStorage.removeItem(connection.key);
+        else localStorage.setItem(connection.key, JSON.stringify(next));
+        connection.apply(next);
+      } else if (action !== 'read') return;
+      pilot.postMessage({ channel, nonce, value: current }, PILOT_ORIGIN);
+    } catch {
+      pilot.postMessage({ channel, nonce, error: true }, PILOT_ORIGIN);
+    }
+  });
+}

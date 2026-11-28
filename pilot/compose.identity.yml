@@ -1,0 +1,15 @@
+services:
+  synapse:
+    environment:
+      PILOT_OIDC_ISSUER: ${PILOT_OIDC_ISSUER:?Set the HTTPS passkey provider issuer}
+      PILOT_OIDC_CLIENT_ID: ${PILOT_OIDC_CLIENT_ID:?Set the identity provider client ID}
+      PILOT_OIDC_CLIENT_SECRET: ${PILOT_OIDC_CLIENT_SECRET:?Set the identity provider client secret}
+      PILOT_OIDC_ASSURANCE_CLAIM: ${PILOT_OIDC_ASSURANCE_CLAIM:-acr}
+      PILOT_OIDC_ASSURANCE_VALUE: ${PILOT_OIDC_ASSURANCE_VALUE:?Set the policy claim for passkey and verified email}
+    networks:
+      identity-egress:
+  gateway:
+    environment:
+      PILOT_OIDC_ISSUER: ${PILOT_OIDC_ISSUER:?Set the HTTPS passkey provider issuer}
+networks:
+  identity-egress:

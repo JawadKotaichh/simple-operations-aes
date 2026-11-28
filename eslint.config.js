@@ -1,7 +1,7 @@
 export default [
-  { ignores: ['dist/**', 'handoff/**'] },
+  { ignores: ['dist/**', 'handoff/**', 'pilot/dist/**'] },
   {
-    files: ['src/**/*.js', 'sw.js', 'server.js', 'scripts/**/*.js', 'scripts/**/*.mjs', 'test/**/*.js'],
+    files: ['src/**/*.js', 'sw.js', 'server.js', 'scripts/**/*.js', 'scripts/**/*.mjs', 'test/**/*.js', 'pilot/**/*.mjs', 'pilot/push-worker.js'],
     rules: {
       'no-constant-condition': 'error',
       'no-dupe-keys': 'error',
