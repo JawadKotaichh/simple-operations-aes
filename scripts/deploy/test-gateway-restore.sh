@@ -10,8 +10,11 @@ trap '"$pg_bin/pg_ctl" -D "$test_dir/data" -m immediate stop >/dev/null 2>&1 || 
 "$pg_bin/initdb" -D "$test_dir/data" -A trust --no-locale --encoding=UTF8 >/dev/null
 "$pg_bin/pg_ctl" -D "$test_dir/data" -l "$test_dir/postgres.log" -o "-k $test_dir -p $PGPORT -c listen_addresses=''" -w start
 createdb release_gateway
+psql --no-psqlrc --set=ON_ERROR_STOP=1 --command="ALTER DATABASE release_gateway SET default_transaction_isolation TO 'repeatable read'" >/dev/null
 export PILOT_TEST_DATABASE_URL="postgresql:///release_gateway?host=$PGHOST&port=$PGPORT"
 node --test pilot/checks/postgres.mjs
+createdb migration_gateway
+export PILOT_TEST_DATABASE_URL="postgresql:///migration_gateway?host=$PGHOST&port=$PGPORT"
 
 export FIXTURE_SQLITE=$test_dir/fixture.sqlite
 node --input-type=module <<'JS'
@@ -28,7 +31,7 @@ JS
 PILOT_GATEWAY_DATABASE_URL=$PILOT_TEST_DATABASE_URL node pilot/migrate-sqlite.mjs "$FIXTURE_SQLITE"
 age-keygen -o "$test_dir/identity" 2>/dev/null
 recipient=$(age-keygen -y "$test_dir/identity")
-pg_dump --format=custom release_gateway | age -r "$recipient" -o "$test_dir/db.age"
+pg_dump --format=custom migration_gateway | age -r "$recipient" -o "$test_dir/db.age"
 (cd "$test_dir" && sha256sum db.age > db.sha256 && sha256sum --check db.sha256)
 createdb restored_gateway
 age -d -i "$test_dir/identity" "$test_dir/db.age" | pg_restore --exit-on-error --dbname=restored_gateway

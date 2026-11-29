@@ -1,6 +1,6 @@
 import { generateVAPIDKeys, sendNotification } from 'web-push';
-import { readFile, writeFile } from 'node:fs/promises';
-import { randomBytes } from 'node:crypto';
+import { link, readFile, rm, writeFile } from 'node:fs/promises';
+import { createECDH, randomBytes } from 'node:crypto';
 import { RequestError } from './store.mjs';
 
 const application = 'local.hexfield.webpush';
@@ -23,19 +23,36 @@ export function validateSubscription(data) {
 }
 
 export async function loadVapid(path) {
-  try { return JSON.parse(await readFile(path, 'utf8')); }
+  const read = async () => {
+    const contents = await readFile(path, 'utf8');
+    try {
+      const keys = JSON.parse(contents);
+      if (typeof keys?.privateKey === 'string' && /^[\w-]{43}$/.test(keys.privateKey)) {
+        const curve = createECDH('prime256v1');
+        curve.setPrivateKey(Buffer.from(keys.privateKey, 'base64url'));
+        if (curve.getPublicKey().toString('base64url') === keys.publicKey) return keys;
+      }
+    } catch { /* Report key corruption without including file contents. */ }
+    throw new Error('Stored VAPID keys are invalid. Restore the original key file.');
+  };
+  try { return await read(); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   const keys = generateVAPIDKeys();
-  try { await writeFile(path, JSON.stringify(keys), { mode: 0o600, flag: 'wx' }); }
-  catch (error) {
-    if (error.code === 'EEXIST') return JSON.parse(await readFile(path, 'utf8'));
-    throw error;
+  const temporary = path + '.' + randomBytes(16).toString('hex') + '.tmp';
+  try {
+    await writeFile(temporary, JSON.stringify(keys), { mode: 0o600, flag: 'wx', flush: true });
+    await link(temporary, path);
   }
+  catch (error) {
+    if (error.code === 'EEXIST') return await read();
+    throw error;
+  } finally { await rm(temporary, { force: true }); }
   return keys;
 }
 
 export function createPushService({ store, upstream, keys, subject, callbackRoot, synapseAddress, deliver = sendNotification }) {
   const seen = new Map();
+  const delivering = new Map();
   const changes = new Map();
   async function change(owner, device, operation) {
     const key = JSON.stringify([owner, device]);
@@ -96,21 +113,26 @@ export function createPushService({ store, upstream, keys, subject, callbackRoot
       const dedupe = id + ':' + notice.event_id;
       const now = Date.now();
       if ((seen.get(dedupe) ?? 0) > now) return { rejected: [] };
-      if (seen.size >= 2000) seen.delete(seen.keys().next().value);
-      seen.set(dedupe, now + 600_000);
-      try {
-        await deliver(JSON.parse(current.subscription), 'activity', {
-          TTL: 120, urgency: 'normal', timeout: 5000,
-          vapidDetails: { subject, publicKey: keys.publicKey, privateKey: keys.privateKey },
-        });
-        return { rejected: [] };
-      } catch (error) {
-        seen.delete(dedupe);
-        if ([404, 410].includes(error.statusCode)) {
-          return { rejected: await store.removePush(id, current.subscription) ? [id] : [] };
+      if (delivering.has(dedupe)) return delivering.get(dedupe);
+      const result = (async () => {
+        try {
+          await deliver(JSON.parse(current.subscription), 'activity', {
+            TTL: 120, urgency: 'normal', timeout: 5000,
+            vapidDetails: { subject, publicKey: keys.publicKey, privateKey: keys.privateKey },
+          });
+          if (seen.size >= 2000) seen.delete(seen.keys().next().value);
+          seen.set(dedupe, Date.now() + 600_000);
+          return { rejected: [] };
+        } catch (error) {
+          if ([404, 410].includes(error.statusCode)) {
+            return { rejected: await store.removePush(id, current.subscription) ? [id] : [] };
+          }
+          throw new RequestError(502, 'Push service unavailable.');
         }
-        throw new RequestError(502, 'Push service unavailable.');
-      }
+      })();
+      delivering.set(dedupe, result);
+      try { return await result; }
+      finally { delivering.delete(dedupe); }
     },
   };
 }

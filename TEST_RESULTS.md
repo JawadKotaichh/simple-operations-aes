@@ -1,5 +1,14 @@
 # Test results
 
+## 2026-11-29 readiness follow-up
+
+- `npm run verify` passed syntax, lint, type checking, 43 tests including AES known-answer and AESX/OpenSSL interoperability, and static build integrity. Edge passed the full browser regression and automated accessibility checks, production-style subpath navigation and offline reload, and the separate 200% zoom audit.
+- `npm --prefix pilot test` passed 12 gateway tests on Windows and native Ubuntu. Regressions cover the chunked media byte limit, concurrent VAPID initialization, sanitized key corruption errors, and pending, failed and expired push delivery. Both npm audits and the installed Synapse environment's `pip-audit` found no known vulnerabilities.
+- `bash scripts/deploy/test-gateway-restore.sh` passed cross-pool concurrency with the database default set to repeatable read, deletion racing a Vault write, media reservation cleanup, SQLite migration and restoration of both Vault revisions.
+- `PILOT_TEST_ELEMENT=1 PILOT_TEST_PUSH_WORKER=1 bash scripts/deploy/test-postgres-stack.sh` passed on the native fixture with Synapse 1.166.0. It covered signup, messaging and reactions through Element Web, Workshop sync in both modes, cancellation of a pending sync request, account and media erasure, simulated browser push, and restoration of both PostgreSQL databases, the signing key, media and decryptable Vault ciphertext. An earlier run timed out during recovery setup. The complete rerun passed. A short loopback load sample completed 96 requests with three retries and no terminal failures.
+- `bash scripts/deploy/test-federation.sh` passed two-home-server private-room federation with certificate verification. The Synapse version guard passed two tests. All deployment shell scripts passed `bash -n`, Caddy validated the proxy configuration and `systemd-analyze verify` accepted the units with the isolated Synapse executable path.
+- Hosted baseline commit `3e80817` passed all four CI jobs. The Pages rerun succeeded after enabling GitHub Actions publishing and returned HTTP 200 for the homepage, Academy and service worker. [CI baseline](https://github.com/JawadKotaichh/simple-operations-aes/actions/runs/46306260472) · [Pages baseline](https://github.com/JawadKotaichh/simple-operations-aes/actions/runs/46306260511)
+
 ## 2026-11-29 native release checks
 
 - `npm run verify` passed syntax, lint, TypeScript, 43 unit tests and 19-file static build integrity. Edge 158.0.4370.45 passed the P0/P1 suite with axe and the 320, 360, 375, 390, 430, 768, 1024, 1280 and 1920 px viewport checks. Edge also passed the separate 200% zoom run in both themes and a `/simple-operations-aes/` static deep-link and offline reload test.

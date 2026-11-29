@@ -8,7 +8,9 @@ import subprocess
 import sys
 
 import yaml
+from compat import require_supported_synapse
 
+require_supported_synapse()
 os.umask(0o077)
 data = Path(os.environ["PILOT_SYNAPSE_DATA"]).resolve()
 data.mkdir(parents=True, exist_ok=True, mode=0o700)

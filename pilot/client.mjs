@@ -231,6 +231,7 @@ async function boot() {
   async function disconnect(remote) {
     const previous = client;
     if (!previous) return;
+    workshop.stop();
     if (remote) {
       await push.disable?.(previous).catch(() => {});
       await previous.logout();
@@ -241,7 +242,6 @@ async function boot() {
     byId('signin').hidden = false;
     byId('connection').textContent = '';
     forgetRecovery();
-    workshop.stop();
     sessionStorage.removeItem(sessionKey);
     account.clear();
     messenger.clear();

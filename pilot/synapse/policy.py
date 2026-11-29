@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from synapse.api.errors import Codes, SynapseError
 from synapse.module_api import NOT_SPAM
+from compat import SynapseCompatibility
 
 MEMBER = "m.room.member"
 ENCRYPTION = "m.room.encryption"
@@ -17,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 class PilotPolicy:
     def __init__(self, config, api):
-        self.store = api._hs.get_datastores().main
+        self.compat = SynapseCompatibility(api)
         self.suffix = ":" + config["server_name"]
         self.max_devices = config["max_devices"]
         self.max_participants = config["max_participants"]
@@ -26,7 +27,6 @@ class PilotPolicy:
         self.account_lifecycle.mkdir(exist_ok=True, mode=0o700)
         self.media_erasure = Path(config["media_erasure"])
         self.media_erasure.mkdir(exist_ok=True, mode=0o700)
-        self.media_repository = api._hs.get_media_repository()
         if not 1 <= self.max_devices <= 50 or not 2 <= self.max_participants <= 100:
             raise ValueError("Invalid pilot device or participant limit")
         api.register_spam_checker_callbacks(check_login_for_spam=self.check_login)
@@ -51,23 +51,23 @@ class PilotPolicy:
         if not deactivated:
             return
         self.enqueue_erasure(self.account_lifecycle, user_id, 0o640)
-        if await self.store.is_user_erased(user_id):
+        if await self.compat.is_erased(user_id):
             self.enqueue_erasure(self.media_erasure, user_id, 0o600)
 
     async def purge_account_media(self):
         for request in list(self.media_erasure.glob("*.json"))[:10]:
             try:
                 user_id = json.loads(request.read_text(encoding="utf-8"))["user"]
-                items, _ = await self.store.get_local_media_by_user_paginate(0, 100, user_id)
+                items, _ = await self.compat.local_media(0, 100, user_id)
                 if items:
-                    await self.media_repository.delete_local_media_ids([item.media_id for item in items])
+                    await self.compat.delete_local_media([item.media_id for item in items])
                 else:
                     request.unlink()
             except Exception:
                 logger.error("Account media erasure is pending after a cleanup error")
 
     async def check_login(self, user_id, device_id, initial_display_name, request_info, auth_provider_id=None):
-        devices = await self.store.get_devices_by_user(user_id)
+        devices = await self.compat.devices(user_id)
         if len(devices) >= self.max_devices and device_id not in devices:
             return Codes.FORBIDDEN
         return NOT_SPAM

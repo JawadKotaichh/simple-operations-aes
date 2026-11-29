@@ -9,3 +9,5 @@ Ask the learner to find the Lab, identify a state-matrix byte, explain one trans
 | | | | | | |
 
 Keep the 85% mastery threshold and unlimited retries. Classify findings by severity and repeat changed tasks with another participant. Participant sessions are pending.
+
+Accept when learners can complete the core sequence unaided, distinguish the educational AES outputs from practical encryption, explain one byte transformation and recover from a mistaken answer using the interface. Record time, wrong turns and anonymized learner explanations. Retest any recurring failure that prevents completing a core task.

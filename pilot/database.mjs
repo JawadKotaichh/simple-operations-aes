@@ -43,7 +43,7 @@ export async function postgresDatabase(connectionString, schema) {
   async function transaction(operation) {
     const client = await pool.connect();
     try {
-      await client.query('BEGIN');
+      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
       // Match SQLite's serialized write transactions, including quota and link redemption.
       await client.query('SELECT pg_advisory_xact_lock($1)', [migrationLock]);
       const result = await operation(client);

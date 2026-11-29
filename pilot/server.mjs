@@ -85,6 +85,15 @@ async function readPackage(req, maxBytes = MAX_PACKAGE_BYTES) {
   return data;
 }
 
+async function* limitMediaDownload(source) {
+  let bytes = 0;
+  for await (const chunk of source) {
+    bytes += chunk.length;
+    if (bytes > MAX_FILE_BYTES) throw new Error('Download exceeds the media size limit.');
+    yield chunk;
+  }
+}
+
 function proxyMatrix(req, res, url, upstream, elementOrigin, onResponse, issuer, clientIP) {
   const fromElement = elementOrigin && req.headers.origin === elementOrigin;
   if (fromElement) {
@@ -127,7 +136,8 @@ function proxyMatrix(req, res, url, upstream, elementOrigin, onResponse, issuer,
     }
     if (issuer && peer.headers['set-cookie']) reply['set-cookie'] = peer.headers['set-cookie'];
     // Matrix-origin media is always downloaded. Never render upstream media as HTML on the app origin.
-    if (/\/(download|thumbnail)\//.test(url.pathname)) {
+    const mediaDownload = /\/(download|thumbnail)\//.test(url.pathname);
+    if (mediaDownload) {
       if (Number(peer.headers['content-length']) > MAX_FILE_BYTES) {
         peer.destroy();
         writeJson(res, { error: 'Download exceeds the media size limit.' }, 413);
@@ -138,7 +148,8 @@ function proxyMatrix(req, res, url, upstream, elementOrigin, onResponse, issuer,
       reply['content-security-policy'] = "default-src 'none'; sandbox";
     }
     res.writeHead(peer.statusCode, reply);
-    pipeline(peer, res).catch(() => res.destroy());
+    const sending = mediaDownload ? pipeline(peer, limitMediaDownload, res) : pipeline(peer, res);
+    sending.catch(() => res.destroy());
   });
   target.setTimeout(70_000, () => target.destroy());
   const deadline = /\/upload$/.test(url.pathname) ? setTimeout(() => target.destroy(), 90_000).unref() : undefined;

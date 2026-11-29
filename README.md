@@ -2,6 +2,8 @@
 
 HEXFIELD is a browser-based AES-128 workshop for EECE 455/632 Project 6. It lets students step through the cipher, inspect the key schedule, practice individual operations, and compare the effects of changing a message or key. The local app requires no account.
 
+The public site hosts the standalone Workshop. Connected messaging, Cloud Vault and Secure Links use the separately configured native gateway. [Open the Workshop](https://jawadkotaichh.github.io/simple-operations-aes/) · [Connected setup](docs/PRODUCTION_DEPLOYMENT.md)
+
 ## Run locally
 
 Install Node.js 20 or later and run these commands from the repository root.

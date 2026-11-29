@@ -24,7 +24,7 @@ try {
   await initialized.close();
   await client.connect();
   sqlite.exec('BEGIN');
-  await client.query('BEGIN');
+  await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
   await client.query('SELECT pg_advisory_xact_lock(309344106)');
   for (const table of Object.keys(tables)) {
     if ((await client.query(`SELECT 1 FROM ${table} LIMIT 1`)).rowCount) throw new Error('Destination must be empty.');

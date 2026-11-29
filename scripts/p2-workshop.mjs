@@ -91,7 +91,23 @@ try {
   assert.equal(stored.password, undefined);
   await workshop.evaluate(({ key, recipe }) => localStorage.setItem(key, JSON.stringify([recipe])), { key: recipeKey, recipe: { ...recipe, bit: 93 } });
   await second.workshop.waitForFunction(({ key, bit }) => JSON.parse(localStorage.getItem(key))?.[0]?.bit === bit, { key: recipeKey, bit: 93 });
+  await second.pilot.evaluate(() => {
+    const fetchBefore = window.fetch;
+    window.fetch = function (url, options) {
+      if (url === '/api/workshop/experiment' && options?.method === 'GET') {
+        window.pendingWorkshopRequest = true;
+        return new Promise((resolve, reject) => options.signal.addEventListener('abort', () => {
+          window.cancelledWorkshopRequest = true;
+          reject(options.signal.reason);
+        }, { once: true }));
+      }
+      return fetchBefore.call(window, url, options);
+    };
+  });
+  await second.pilot.waitForFunction(() => window.pendingWorkshopRequest);
   await second.pilot.getByRole('button', { name: 'Pause and lock Workshop sync' }).click();
+  await second.pilot.waitForFunction(() => window.cancelledWorkshopRequest);
+  await second.pilot.getByText('Public Playground recipes · Local only', { exact: true }).waitFor();
 
   const inline = await browser.newContext();
   inline.on('dialog', dialog => dialog.accept());

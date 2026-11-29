@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { generateVAPIDKeys } from 'web-push';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { workshopValue } from '../../src/workshop-sync.js';
-import { createPushService, validateSubscription } from '../push.mjs';
+import { createPushService, loadVapid, validateSubscription } from '../push.mjs';
 import { createPilotServer } from '../server.mjs';
 import { openStore, RequestError } from '../store.mjs';
 import { loadPolicy } from '../policy.mjs';
@@ -55,6 +58,30 @@ async function local(server) {
 }
 
 const shutdown = server => new Promise(resolve => server.close(resolve));
+
+test('Matrix downloads enforce the byte limit on chunked upstream responses', async () => {
+  const store = openStore(':memory:', loadPolicy({}));
+  const upstream = createServer(async (_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/html' });
+    const chunk = Buffer.alloc(1024 * 1024);
+    try {
+      for (let index = 0; index < 26; index += 1) {
+        if (!response.write(chunk)) await once(response, 'drain', { signal: AbortSignal.timeout(3000) });
+      }
+    } catch { /* The gateway closes the upstream when its byte budget is exhausted. */ }
+    finally { response.end(); }
+  });
+  const address = await local(upstream);
+  const gateway = createPilotServer({ store, policy: loadPolicy({}), upstream: address, authenticate: async () => owner });
+  const origin = await local(gateway);
+  try {
+    const response = await fetch(new URL('/_matrix/client/v1/media/download/hexfield.local/fixture', origin), {
+      headers: { Authorization: 'Bearer synthetic' },
+    });
+    assert.equal(response.headers.get('content-type'), 'application/octet-stream');
+    await assert.rejects(response.arrayBuffer());
+  } finally { await shutdown(gateway); await shutdown(upstream); await store.close(); }
+});
 
 test('Registration defaults to invitations, validates inputs and completes the Synapse token stage', async () => {
   const store = openStore(':memory:', loadPolicy({}));
@@ -120,10 +147,26 @@ test('Media inventory reconciles ambiguous uploads, expiry and concurrent reserv
   } finally { await store.close(); }
 });
 
-test('Browser push forwards a generic event once and removes an expired endpoint', async () => {
+test('VAPID initialization publishes one complete key pair and preserves corrupt files for recovery', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'hexfield-vapid-'));
+  const path = join(directory, 'vapid.json');
+  try {
+    const results = await Promise.all(Array.from({ length: 8 }, () => loadVapid(path)));
+    assert.ok(results.every(keys => keys.publicKey === results[0].publicKey && keys.privateKey === results[0].privateKey));
+    assert.deepEqual(await readdir(directory), ['vapid.json']);
+    for (const invalid of ['truncated fixture', JSON.stringify({ ...results[0], publicKey: generateVAPIDKeys().publicKey })]) {
+      await writeFile(path, invalid);
+      await assert.rejects(loadVapid(path), { message: 'Stored VAPID keys are invalid. Restore the original key file.' });
+    }
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('Browser push deduplicates success and in-flight failures, retries and removes an expired endpoint', async () => {
   const store = openStore(':memory:', loadPolicy({}));
   const pusherRequests = [];
   const notices = [];
+  const failure = Promise.withResolvers();
+  const entered = Promise.withResolvers();
   const mock = createServer(async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
@@ -138,7 +181,8 @@ test('Browser push forwards a generic event once and removes an expired endpoint
       synapseAddress: '172.29.253.11',
       deliver: async (_subscription, message) => {
         notices.push(message);
-        if (notices.length === 2) throw Object.assign(new Error('gone'), { statusCode: 410 });
+        if (notices.length === 2) { entered.resolve(); await failure.promise; }
+        if (notices.length === 4) throw Object.assign(new Error('gone'), { statusCode: 410 });
       },
     });
     assert.equal(service.accepts('127.0.0.1'), false);
@@ -157,6 +201,17 @@ test('Browser push forwards a generic event once and removes an expired endpoint
     await service.notify(registration.pushkey, input);
     assert.deepEqual(notices, ['activity']);
     input.notification.event_id = '$second';
+    const first = service.notify(registration.pushkey, input);
+    await entered.promise;
+    const duplicate = service.notify(registration.pushkey, input);
+    const both = Promise.allSettled([first, duplicate]);
+    // Let the duplicate finish looking up the subscription before delivery fails.
+    await store.pushById(registration.pushkey);
+    failure.reject(new Error('temporary provider failure'));
+    assert.deepEqual((await both).map(result => result.reason.status), [502, 502]);
+    assert.deepEqual(await service.notify(registration.pushkey, input), { rejected: [] });
+    assert.equal(notices.length, 3);
+    input.notification.event_id = '$third';
     assert.deepEqual(await service.notify(registration.pushkey, input), { rejected: [registration.pushkey] });
     assert.equal(await service.enabled(owner, 'DEVICE'), false);
   } finally {

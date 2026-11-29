@@ -3,6 +3,7 @@ set -euo pipefail
 umask 077
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root"
+pilot/.venv/bin/python -m unittest discover -s pilot/synapse -p test_compat.py
 test_dir=$(mktemp -d)
 logs=${HEXFIELD_TEST_LOG_DIR:-$test_dir/logs}
 mkdir -p "$logs"

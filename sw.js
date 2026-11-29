@@ -1,4 +1,4 @@
-const CACHE='hexfield-shell-v54';
+const CACHE='hexfield-shell-v55';
 const BASE=new URL(self.registration.scope).pathname;
 const scopedCache=CACHE+(BASE==='/'?'':':'+BASE);
 const SHELL=['./','./index.html','./style.css','./src/app.js','./src/navigation.js','./src/workshop-sync.js','./src/exercises.js','./src/aes.js','./src/aesx-draft.js','./src/protect-preview.js'];

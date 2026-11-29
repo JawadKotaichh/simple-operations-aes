@@ -5,6 +5,7 @@ export const PACKAGE_CHANNEL = 'hexfield-package-v1';
 export const VAULT_CHANNEL = 'hexfield-vault-copy-v1';
 export const WORKSHOP_CATEGORIES = ['progress', 'experiment', 'preferences'];
 export const WORKSHOP_KEYS = { progress: 'hexfield-learning-v1', experiment: 'hexfield-public-recipes-v1', preferences: 'hexfield-appearance' };
+const noncePattern = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
 
 const topicCount = 9;
 const bounded = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max;
@@ -52,21 +53,23 @@ export function setupWorkshopBridge(control, connections) {
   window.addEventListener('message', event => {
     if (!pilot || event.source !== pilot || event.origin !== PILOT_ORIGIN) return;
     const { channel, nonce, kind, action, value, expected } = event.data ?? {};
+    if (channel !== WORKSHOP_CHANNEL || typeof kind !== 'string' || !Object.hasOwn(connections, kind) ||
+        typeof nonce !== 'string' || !noncePattern.test(nonce)) return;
     const connection = connections[kind];
-    if (channel !== WORKSHOP_CHANNEL || !Object.hasOwn(connections, kind) || !/^[a-f\d-]{36}$/.test(nonce ?? '')) return;
+    const reply = data => event.source.postMessage({ channel, nonce, ...data }, PILOT_ORIGIN);
     try {
       const stored = localStorage.getItem(connection.key);
       const current = workshopValue(kind, kind === 'preferences' ? stored : JSON.parse(stored));
       if (action === 'write') {
-        if (JSON.stringify(current) !== expected) throw new Error('Workshop data changed while syncing.');
+        if (JSON.stringify(current) !== expected) { reply({ conflict: true }); return; }
         const next = workshopValue(kind, value);
         if (next === null) localStorage.removeItem(connection.key);
         else localStorage.setItem(connection.key, kind === 'preferences' ? next : JSON.stringify(next));
         connection.apply(next);
       } else if (action !== 'read') return;
-      pilot.postMessage({ channel, nonce, value: current }, PILOT_ORIGIN);
+      reply({ value: current });
     } catch {
-      pilot.postMessage({ channel, nonce, error: true }, PILOT_ORIGIN);
+      reply({ error: true });
     }
   });
 }
