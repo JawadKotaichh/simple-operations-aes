@@ -1,6 +1,9 @@
 dist/
 node_modules/
 pilot/.env
+/pilot/.venv/
+/pilot/.local/
+/pilot/.local.lock
 pilot/*.sqlite*
 /pilot/vapid.json
 /pilot/synapse/__pycache__/

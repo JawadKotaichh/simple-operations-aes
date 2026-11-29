@@ -2,12 +2,15 @@ import { EventStatus, EventType, Preset, RoomEvent } from 'matrix-js-sdk';
 import attachment from 'matrix-encrypt-attachment';
 import { MAX_FILE_BYTES } from '../src/aesx-draft.js';
 import { byId, button, click, date, download, element, fail, field, status, submit } from './ui.mjs';
+import { localMessages } from './local-messages.mjs';
 
 const encrypted = EventType.RoomMessageEncrypted;
 const message = EventType.RoomMessage;
 const membership = EventType.RoomMember;
 const reactionType = 'local.hexfield.reaction';
 const encryption = 'm.megolm.v1.aes-sha2';
+const protectedPackage = 'local.hexfield.protected_package';
+const retentionType = 'm.room.retention';
 
 export function setupMessenger(getClient, policy, preferences, verify, notice) {
   let roomId;
@@ -16,7 +19,10 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
   let priorMembers;
   let priorRooms;
   let priorRoomActions;
-  const hiddenEvents = new Set();
+  const local = localMessages();
+  let hiddenEvents = new Set();
+  let retentionState;
+  let composerRevision = 0;
   const inspected = new Set();
   const sending = new Set();
   const retryDrafts = new Map();
@@ -39,8 +45,26 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
     context = undefined;
     byId('compose-context').textContent = '';
     byId('cancel-compose').hidden = true;
-    if (clear) byId('compose').reset();
+    if (clear) {
+      composerRevision += 1;
+      byId('compose').reset();
+    }
   }
+
+  const draftInput = field(byId('compose'), 'body');
+  const draftError = () => status('Local draft storage is unavailable.');
+  function restoreDraft(client, id) {
+    if (!preferences().drafts) return;
+    const revision = composerRevision;
+    void local.read(client, id).then(text => {
+      if (getClient() === client && roomId === id && revision === composerRevision && preferences().drafts) draftInput.value = text;
+    }).catch(draftError);
+  }
+  draftInput.addEventListener('input', () => {
+    composerRevision += 1;
+    const client = getClient();
+    if (client && roomId && !context && preferences().drafts) void local.save(client, roomId, draftInput.value).catch(draftError);
+  });
 
   function participant(value, client) {
     const id = value.trim();
@@ -50,7 +74,14 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
     return id;
   }
 
-  async function requireEncryptedRoom(client, current) {
+  function directRecipient(client, current) {
+    if (current.getMyMembership() !== 'join' || current.getInvitedMemberCount() !== 0 ||
+        current.currentState.getStateEvents(EventType.RoomCreate, '')?.getContent()['local.hexfield.direct'] !== true) return;
+    const members = current.getJoinedMembers();
+    if (members.length === 2) return members.find(member => member.userId !== own(client))?.userId;
+  }
+
+  async function requireEncryptedRoom(client, current, recipient) {
     if (current.getMyMembership() !== 'join' || !clientReady(client)) fail('Wait for membership and synchronization before sending.');
     if (current.currentState.getStateEvents(EventType.RoomEncryption, '')?.getContent().algorithm !== encryption ||
         !await cryptoFor(client).isEncryptionEnabledInRoom(current.roomId)) {
@@ -62,6 +93,9 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
     const localMembers = current.getJoinedMembers().map(member => member.userId).sort();
     if (activeMembers.join(' ') !== localMembers.join(' ')) fail('Membership changed. Wait for Matrix sync before sending.');
     const recipients = activeMembers.filter(id => id !== own(client));
+    if (recipient && (recipients.length !== 1 || recipients[0] !== recipient || directRecipient(client, current) !== recipient)) {
+      fail('The selected recipient is no longer the sole other member of this direct conversation.');
+    }
     const devices = await cryptoFor(client).getUserDeviceInfo(activeMembers, true);
     for (const recipient of recipients) {
       const trust = await cryptoFor(client).getUserVerificationStatus(recipient);
@@ -84,7 +118,7 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
     const txn = failedEvent?.getTxnId() ?? client.makeTxnId();
     let attempted = false;
     try {
-      const fingerprint = await requireEncryptedRoom(client, current);
+      const fingerprint = await requireEncryptedRoom(client, current, content[protectedPackage]?.recipient);
       if (failedEvent || roomDeviceSets.get(id) !== fingerprint) await cryptoFor(client).forceDiscardSession(id);
       roomDeviceSets.set(id, fingerprint);
       if (failedEvent) client.cancelPendingEvent(failedEvent);
@@ -119,6 +153,8 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
           roomId = item.roomId;
           priorMembers = undefined;
           resetContext(true);
+          hiddenEvents = local.hidden(client, roomId);
+          restoreDraft(client, roomId);
           byId('search').value = '';
         }
         renderRooms();
@@ -208,6 +244,16 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
       byId('members').replaceChildren(...members.map(member => memberRow(client, current, member)));
     }
     byId('invite').hidden = current.getMember(own(client))?.powerLevel < 50;
+    const retention = current.currentState.getStateEvents(retentionType, '');
+    const retentionForm = byId('room-retention');
+    retentionForm.hidden = !current.currentState.maySendStateEvent(retentionType, own(client));
+    const retentionSignature = current.roomId + ':' + (retention?.getId() ?? '');
+    if (retentionState !== retentionSignature) {
+      const hours = field(retentionForm, 'hours');
+      const value = String(retention?.getContent().max_lifetime / 3_600_000);
+      hours.value = [...hours.options].some(option => option.value === value) ? value : '';
+      retentionState = retentionSignature;
+    }
     scheduleTimeline();
   }
 
@@ -272,6 +318,13 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
     if (reactions.has(id)) row.append(element('p', reactions.get(id).size + ' 👍', 'muted'));
     const actions = element('div', undefined, 'actions');
     if (content.file && wireEncrypted) actions.append(button('Download encrypted attachment', () => receiveAttachment(client, content)));
+    const shared = content[protectedPackage];
+    if (wireEncrypted && content.file && shared?.version === 1 && /^[\da-f]{32}$/i.test(shared.key ?? '') &&
+        (ownMessage || shared.recipient === own(client))) {
+      const unlock = element('details');
+      unlock.append(element('summary', 'Reveal AESX unlock key'), element('p', shared.key));
+      row.append(unlock);
+    }
     if (ownMessage && event.status === EventStatus.NOT_SENT) {
       const draft = retryDrafts.get(event.getTxnId());
       if (draft) actions.append(button('Retry', () => send(client, current, draft, event)));
@@ -283,8 +336,10 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
         byId('cancel-compose').hidden = false;
         field(byId('compose'), 'body').focus();
       }), button('React 👍', () => send(client, current, { msgtype: reactionType, body: '👍', 'local.hexfield.target': id })),
-      button('Hide on this tab', () => {
-        hiddenEvents.add(id);
+      button('Hide on this device', () => {
+        const next = new Set(hiddenEvents).add(id);
+        local.hide(client, current.roomId, next);
+        hiddenEvents = next;
         scheduleTimeline();
       }), button('Inspect encryption', () => {
         if (inspected.has(id)) inspected.delete(id);
@@ -377,6 +432,7 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
       await client.setAccountData('m.direct', { ...existing, [invite[0]]: [...(existing[invite[0]] ?? []), result.room_id] });
     }
     roomId = result.room_id;
+    hiddenEvents = local.hidden(client, roomId);
     priorMembers = undefined;
     resetContext(true);
     renderRooms();
@@ -395,6 +451,15 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
     await client.invite(current.roomId, participant(field(form, 'user').value, client));
     form.reset();
     status('Invitation sent.');
+  });
+
+  submit('room-retention', async form => {
+    const [client, current] = existingRoom();
+    if (!current.currentState.maySendStateEvent(retentionType, own(client))) fail('You cannot change retention for this room.');
+    const hours = field(form, 'hours').value;
+    if (!['', '1', '24', '168'].includes(hours)) fail('Choose a supported message lifetime.');
+    await client.sendStateEvent(current.roomId, retentionType, hours ? { max_lifetime: Number(hours) * 3_600_000 } : {}, '');
+    status('Message lifetime updated. The server applies its configured maximum during cleanup.');
   });
 
   submit('compose', async form => {
@@ -420,12 +485,20 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
       content.body = '* ' + body;
     }
     await send(client, current, content);
-    if (getClient() === client && roomId === current.roomId && context === selectedContext && field(form, 'body').value.trim() === body) resetContext(true);
+    if (getClient() === client && roomId === current.roomId && context === selectedContext && field(form, 'body').value.trim() === body) {
+      resetContext(true);
+      if (!selectedContext && preferences().drafts) await local.save(client, current.roomId, '').catch(draftError);
+      else restoreDraft(client, current.roomId);
+    }
     status('Service accepted the encrypted event.');
   });
 
   byId('search').addEventListener('input', scheduleTimeline);
-  click('cancel-compose', () => resetContext(true));
+  click('cancel-compose', () => {
+    resetContext(true);
+    const client = getClient();
+    if (client && roomId) restoreDraft(client, roomId);
+  });
   click('earlier', async () => {
     const [client, current] = existingRoom();
     await client.scrollback(current, 30);
@@ -433,6 +506,36 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
   });
 
   return {
+    draftPreference(client) {
+      if (preferences().drafts) {
+        if (roomId && !context && draftInput.value) return local.save(client, roomId, draftInput.value);
+        return Promise.resolve();
+      }
+      return local.clear(client, true);
+    },
+    clearLocal: client => local.clear(client),
+    directRecipients() {
+      const client = getClient();
+      return (client?.getRooms() ?? []).filter(current => directRecipient(client, current))
+        .map(current => ({ id: current.roomId, name: current.name }));
+    },
+    async sendProtectedPackage(id, packageText, key) {
+      const client = getClient();
+      const current = client?.getRoom(id);
+      const recipient = current && directRecipient(client, current);
+      if (!recipient) fail('Choose a joined direct conversation.');
+      await requireEncryptedRoom(client, current, recipient);
+      const file = new Blob([packageText], { type: 'application/octet-stream' });
+      if (file.size > attachmentLimit) fail('This encrypted package exceeds the Matrix attachment limit. Use a Secure Link.');
+      const { data, info } = await attachment.encryptAttachment(await file.arrayBuffer());
+      const media = await client.uploadContent(new Blob([data], { type: 'application/octet-stream' }), { includeFilename: false });
+      await send(client, current, {
+        msgtype: 'm.file', body: 'Protected AESX package', filename: 'protected.aesx',
+        file: { ...info, url: media.content_uri }, info: { size: file.size },
+        [protectedPackage]: { version: 1, recipient, key },
+      });
+      status('Service accepted the encrypted package and its unlock key.');
+    },
     attach(client) {
       const refresh = () => {
         if (getClient() !== client) return;
@@ -446,7 +549,7 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
       client.on(RoomEvent.LocalEchoUpdated, scheduleTimeline);
       client.on(RoomEvent.Timeline, (event, changed, start, removed, data) => {
         if (getClient() !== client) return;
-        if (event.getType() === membership) updateRoom();
+        if (event.getType() === membership || event.getType() === retentionType) updateRoom();
         if (changed?.roomId === roomId) scheduleTimeline();
         if (event.getWireType() !== encrypted || eventWatches.has(event)) return;
         eventWatches.add(event);
@@ -455,7 +558,8 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
           if (changed?.roomId === roomId) scheduleTimeline();
           if (data?.liveEvent && !start && !removed && event.getSender() !== own(client) &&
               event.getType() === message && !event.isDecryptionFailure() && event.getContent().msgtype !== reactionType) {
-            notice(event.getContent().file ? 'An encrypted attachment arrived.' : 'An encrypted message arrived.', event.getId());
+            const attachment = Boolean(event.getContent().file);
+            notice(attachment ? 'attachment' : 'message', attachment ? 'An encrypted attachment arrived.' : 'An encrypted message arrived.', event.getId());
           }
         };
         event.on('Event.decrypted', onDecrypted);
@@ -471,6 +575,7 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
       priorMembers = undefined;
       priorRooms = undefined;
       priorRoomActions = undefined;
+      retentionState = undefined;
       hiddenEvents.clear();
       inspected.clear();
       retryDrafts.clear();

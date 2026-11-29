@@ -29,6 +29,7 @@
     </form>
     <p id="passkey-signin" hidden><a id="passkey-link" href="/">Sign in with your passkey provider</a>. Use your provider’s account recovery if you lose your sign-in method.</p>
     <p>Use a provisioned pilot account. A new browser needs approval from a trusted device or a recovery key to restore access.</p>
+    <button id="protect-share-transfer" type="button" hidden>Move staged package to the signed-in tab</button>
   </section>
   <div id="workspace" hidden>
     <nav aria-label="Workspace">
@@ -39,6 +40,16 @@
     </nav>
     <div id="verification" class="panel" hidden aria-live="polite"></div>
     <div id="account-reauth" class="panel" hidden aria-live="polite"></div>
+    <section id="protect-share" class="panel" hidden aria-labelledby="protect-share-heading">
+      <h2 id="protect-share-heading">Share from Protect</h2>
+      <p id="protect-share-state" role="status">Preparing the selected package…</p>
+      <form id="protect-recipient" hidden>
+        <p>Choose a joined direct conversation with a verified recipient. The package unlock key is sent inside the encrypted Matrix message.</p>
+        <label>Direct conversation <select name="room" required></select></label>
+        <button>Send encrypted package</button>
+      </form>
+      <button id="protect-share-discard" type="button">Discard staged package</button>
+    </section>
     <section id="messenger" aria-labelledby="messenger-heading">
       <h2 id="messenger-heading" tabindex="-1">Messenger</h2>
       <div class="columns">
@@ -59,6 +70,11 @@
           <div id="joined" hidden>
             <details><summary>People and identity</summary><ul id="members"></ul>
               <form id="invite"><label>Matrix ID <input name="user" required maxlength="255"></label><button>Invite</button></form>
+              <form id="room-retention" hidden>
+                <label>Message lifetime <select name="hours"><option value="">Server default</option><option value="1">1 hour</option><option value="24">1 day</option><option value="168">7 days</option></select></label>
+                <button>Update message lifetime</button>
+                <p>The server applies this policy during retention cleanup. Prior downloads and other copies may persist.</p>
+              </form>
             </details>
             <label>Search decrypted messages in this browser <input id="search" type="search" maxlength="500"></label>
             <button id="earlier" type="button">Load earlier messages</button>
@@ -103,7 +119,7 @@
       <h2 id="shares-heading" tabindex="-1">Secure Links</h2>
       <p>Links let anyone who has them retrieve ciphertext. Send the decryption secret separately. A request counts when the server authorizes it, even if the download is interrupted.</p>
       <form id="link-create">
-        <label>AESX package <input type="file" name="file" accept=".aesx" required></label>
+        <label>AESX package <input type="file" name="file" accept=".aesx"></label>
         <label>Expiry in hours <input type="number" name="hours" min="1" required></label>
         <label>Maximum retrieval requests <input type="number" name="requests" min="1" max="100" placeholder="Unlimited"></label>
         <button>Create retrieval link</button>
@@ -146,7 +162,15 @@
       <fieldset>
         <legend>This browser’s preferences</legend>
         <label><input id="notifications" type="checkbox"> Generic in-app activity notices</label>
+        <div id="notice-types">
+          <label><input type="checkbox" data-notice="message"> Messages</label>
+          <label><input type="checkbox" data-notice="attachment"> Attachments</label>
+          <label><input type="checkbox" data-notice="link"> Secure Link access and revocation</label>
+          <label><input type="checkbox" data-notice="sync"> Vault and Workshop conflicts</label>
+          <label><input type="checkbox" data-notice="security"> Device and identity changes</label>
+        </div>
         <label><input id="receipts" type="checkbox"> Send read receipts when I mark a room read</label>
+        <label><input id="drafts" type="checkbox"> Save encrypted text drafts in this browser across reloads</label>
         <label><input type="checkbox" data-sync="package"> Enable upload of AESX packages</label>
         <label><input type="checkbox" data-sync="experiment"> Enable upload of experiment exports</label>
         <label><input type="checkbox" data-sync="progress"> Enable upload of lesson progress exports</label>

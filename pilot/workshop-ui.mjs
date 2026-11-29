@@ -9,7 +9,7 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const version = record => record ? record.id + ':' + record.revision : null;
 
-export function setupWorkshopSync(getClient, preferences) {
+export function setupWorkshopSync(getClient, preferences, notice) {
   const requests = new Map();
   const rows = Object.fromEntries(WORKSHOP_CATEGORIES.map(kind => [kind, element('li', names[kind] + ' · Local only')]));
   byId('workshop-states').append(...Object.values(rows));
@@ -79,6 +79,7 @@ export function setupWorkshopSync(getClient, preferences) {
     const row = rows[kind];
     report(kind, 'Conflict. Choose which version to use.');
     state.conflict = true;
+    notice('sync', 'A Workshop sync conflict needs review.');
     const decorate = (label, operation) => button(label, async () => {
       check(context, kind);
       if (state.busy) return;

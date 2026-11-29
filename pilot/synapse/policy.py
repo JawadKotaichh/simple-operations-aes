@@ -22,10 +22,8 @@ class PilotPolicy:
         self.max_devices = config["max_devices"]
         self.max_participants = config["max_participants"]
         self.account_lifecycle = Path(config["account_lifecycle"])
-        self.account_lifecycle.mkdir(exist_ok=True, mode=0o755)
-        os.chown(self.account_lifecycle, 0, 1000)
-        self.account_lifecycle.chmod(0o2770)
-        self.media_erasure = Path("/data/media-erasure")
+        self.account_lifecycle.mkdir(exist_ok=True, mode=0o700)
+        self.media_erasure = Path(config["media_erasure"])
         self.media_erasure.mkdir(exist_ok=True, mode=0o700)
         self.media_repository = api._hs.get_media_repository()
         if not 1 <= self.max_devices <= 50 or not 2 <= self.max_participants <= 100:

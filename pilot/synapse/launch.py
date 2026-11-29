@@ -9,10 +9,22 @@ import sys
 import yaml
 
 os.umask(0o077)
-data = Path("/data")
-data.mkdir(exist_ok=True)
+data = Path(os.environ["PILOT_SYNAPSE_DATA"]).resolve()
+data.mkdir(parents=True, exist_ok=True, mode=0o700)
 config_path = data / "homeserver.yaml"
 log_path = data / "log.yaml"
+database = {"name": "sqlite3", "args": {"database": str(data / "homeserver.db")}}
+if os.environ.get("PILOT_DB_HOST"):
+    database = {
+        "name": "psycopg2",
+        "args": {
+            "user": os.environ.get("PILOT_DB_USER", "synapse"),
+            "password": os.environ["PILOT_DB_PASSWORD"],
+            "dbname": os.environ.get("PILOT_DB_NAME", "synapse"),
+            "host": os.environ["PILOT_DB_HOST"],
+            "port": int(os.environ.get("PILOT_DB_PORT", "5432")),
+        },
+    }
 
 def secret(name):
     path = data / name
@@ -25,15 +37,9 @@ retention = os.environ.get("MESSAGE_RETENTION", "30d")
 config = {
     "server_name": name,
     "public_baseurl": "http://127.0.0.1:4174/",
-    "listeners": [{"port": 8008, "tls": False, "type": "http",
+    "listeners": [{"port": 8008, "bind_addresses": ["127.0.0.1"], "tls": False, "type": "http",
                    "resources": [{"names": ["client"], "compress": False}]}],
-    "database": {
-        "name": "psycopg2",
-        "args": {
-            "user": "synapse", "password": os.environ["PILOT_DB_PASSWORD"],
-            "dbname": "synapse", "host": "postgres", "port": 5432,
-        },
-    },
+    "database": database,
     "log_config": str(log_path),
     "signing_key_path": str(data / "matrix.signing.key"),
     "registration_shared_secret": secret("registration.secret"),
@@ -71,12 +77,13 @@ config = {
             "server_name": name,
             "max_devices": int(os.environ.get("MAX_TRUSTED_DEVICES", "5")),
             "max_participants": int(os.environ.get("MAX_GROUP_PARTICIPANTS", "25")),
-            "account_lifecycle": "/account-lifecycle",
+            "account_lifecycle": os.environ["PILOT_ACCOUNT_LIFECYCLE"],
+            "media_erasure": str(data / "media-erasure"),
         },
     }],
 }
 if os.environ.get("PILOT_PUSH_SUBJECT"):
-    address = IPv4Address(os.environ["PILOT_PUSH_GATEWAY_IP"])
+    address = IPv4Address("127.0.0.1")
     config["ip_range_whitelist"] = [f"{address}/32"]
 issuer = os.environ.get("PILOT_OIDC_ISSUER")
 if issuer:
@@ -111,6 +118,10 @@ log_path.write_text(yaml.safe_dump({
     "loggers": {"synapse.access.http.8008": {"level": "ERROR"}},
     "root": {"level": "WARNING", "handlers": ["console"]},
 }), encoding="utf-8")
+if "--prepare" in sys.argv:
+    sys.exit(0)
 command = [sys.executable, "-m", "synapse.app.homeserver", "-c", str(config_path)]
 subprocess.run([*command, "--generate-keys"], check=True)
+if os.name == "nt":
+    sys.exit(subprocess.call(command))
 os.execv(sys.executable, command)

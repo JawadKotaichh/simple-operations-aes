@@ -1,6 +1,6 @@
 # P2 local pilot and release gates
 
-The connected pilot uses Matrix rooms with the JavaScript SDK and Rust/WASM crypto. It runs on a separate browser origin from the offline workshop. Synapse and PostgreSQL run on a private Docker network. The only host ports are loopback ports for the pilot and its Element Web interoperability peer.
+The connected pilot uses Matrix rooms with the JavaScript SDK and Rust/WASM crypto. The workshop, gateway, and Synapse run as native processes on separate loopback ports. Synapse uses SQLite by default and supports an independently provisioned PostgreSQL server. An Element Web peer can run separately for interoperability checks.
 
 ## Threat model
 
@@ -21,6 +21,7 @@ The server observes participant IDs, membership, room names, encrypted event siz
 
 ## Evidence and outstanding acceptance
 
+- The native Synapse/SQLite stack passed the Edge connected and Workshop suites. Edge exercised direct Protect sharing, a fresh AESX key carried only inside the encrypted Matrix event, encrypted draft recovery across reload, local message hiding and updates to Matrix room lifetime. An offline backup restored into a separate data directory accepted the original synthetic credentials and restored the exact contents of a Vault package. GitHub Actions includes a native connected-stack and backup check.
 - The isolated stack started with Synapse 1.166.0, PostgreSQL 17.9 and Element Web 1.12.34. The application bundles Matrix JavaScript SDK 45.2.0 and Rust crypto WASM 18.9.2. Element restored a device using a HEXFIELD-generated recovery key and exchanged encrypted messages in both directions.
 - The P2 API suite verifies ownership rejection, ciphertext upload and download, concurrent revision conflict, share request limits, revocation, expiry, access history retention, and account quota isolation. The offline workshop’s lint, typecheck, 42 tests and static build passed.
 - Two local Edge profiles verified their cross-signing identities and exchanged Matrix ciphertext. A recipient downloaded an attachment byte-for-byte, rejected modified attachment ciphertext, and received an encrypted message after reconnecting. A second unapproved device failed to decrypt a newly delivered event. A recovery run then restored a server-backed room key and reopened earlier history.

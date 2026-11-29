@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { addAbortListener, once } from 'node:events';
-import { spawn } from 'node:child_process';
+import { addAbortListener } from 'node:events';
 import { chromium } from 'playwright';
 import { buildPackage } from '../src/aesx-draft.js';
 
@@ -13,7 +12,6 @@ const passphrase = 'synthetic workshop passphrase only';
 const recipeKey = 'hexfield-public-recipes-v1';
 const progressKey = 'hexfield-learning-v1';
 const browser = await chromium.launch({ channel: process.env.HEXFIELD_BROWSER_CHANNEL ?? 'msedge' });
-const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: '4173' }, stdio: ['ignore', 'pipe', 'inherit'] });
 
 async function connection(context, pendingRecipe, progress) {
   const workshop = await context.newPage();
@@ -40,10 +38,8 @@ async function connection(context, pendingRecipe, progress) {
 }
 
 try {
-  await Promise.race([
-    once(server.stdout, 'data', { signal: AbortSignal.timeout(8000) }),
-    once(server, 'exit').then(([code]) => { throw new Error('Workshop could not start on port 4173 (' + code + ').'); }),
-  ]);
+  const ready = await fetch(workshopOrigin + '/help', { signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!ready?.ok) throw new Error('Start the connected stack with npm run start:connected.');
   const first = await browser.newContext();
   const other = await browser.newContext();
   first.on('dialog', dialog => dialog.accept());
@@ -143,6 +139,5 @@ try {
   }
   console.log('Passed automatic browser-to-browser Workshop sync, encrypted payloads, conflict copy and authenticated account deactivation.');
 } finally {
-  server.kill();
   await browser.close();
 }

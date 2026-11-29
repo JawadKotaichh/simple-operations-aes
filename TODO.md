@@ -25,8 +25,9 @@
 - [x] Implement and test pilot password sign-in, devices, verification and recovery with user-held secrets or trusted devices.
 - [x] Implement and test encrypted direct/group chat, attachments, identity changes and membership/key-epoch transitions.
 - [x] Implement protected sharing, revocation/expiry, automatic encrypted workshop sync, conflict handling and generic notifications.
-- [ ] Test actual unverified-device room-key behavior, authorization isolation, offline delivery, tamper, backups and recovery.
-- [ ] Complete integrated threat model, security review and local release evidence.
+- [x] Verify unapproved-device isolation, authorization, offline delivery, attachment integrity and device recovery in the local pilot.
+- [x] Add native startup and SQLite backup/restore commands, Protect sharing, browser draft and hide preferences, room lifetime controls and notification categories.
+- [ ] Complete the independent security review and production acceptance, including external identity and push services, load testing, deployment sessions, object storage and monitoring.
 
 Public deployment, purchases and production security claims remain separately gated by the user.
 

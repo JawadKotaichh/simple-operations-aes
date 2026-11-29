@@ -2088,8 +2088,8 @@ async function showConnectivity() {
   try {
     // Keep this cache name and shell list aligned with the service worker.
     const names = await caches.keys();
-    if (!names.includes('hexfield-shell-v52')) throw new Error('Shell cache missing');
-    const cache = await caches.open('hexfield-shell-v52');
+    if (!names.includes('hexfield-shell-v53')) throw new Error('Shell cache missing');
+    const cache = await caches.open('hexfield-shell-v53');
     const required = ['/', '/index.html', '/style.css', '/src/app.js', '/src/navigation.js', '/src/exercises.js', '/src/aes.js', '/src/aesx-draft.js', '/src/protect-preview.js'];
     const cached = await Promise.all(required.map(path => cache.match(new URL(path, location.origin).href)));
     if (run !== connectivityCheck) return;

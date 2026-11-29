@@ -6,10 +6,12 @@ import { setupMessenger } from './messenger.mjs';
 import { setupAccount } from './account.mjs';
 import { setupWorkshopSync } from './workshop-ui.mjs';
 import { setupPush } from './push-ui.mjs';
+import { setupProtectShare } from './protect-share.mjs';
 import { byId, click, element, fail, field, status, submit } from './ui.mjs';
 
 const sessionKey = 'hexfield.pilot.session';
 const sas = 'm.sas.v1';
+const noticeTypes = ['message', 'attachment', 'link', 'sync', 'security'];
 const noop = () => {};
 const logger = { trace: noop, debug: noop, info: noop, warn: noop, error: noop, getChild: () => logger };
 
@@ -33,13 +35,13 @@ async function boot() {
   let releaseLock;
   let session;
   const getClient = () => client;
-  const initialPreferences = () => ({ notifications: false, receipts: false, sync: {} });
+  const initialPreferences = () => ({ notifications: false, notice: {}, receipts: false, drafts: false, sync: {} });
   let preferences = initialPreferences();
   const getPreferences = () => preferences;
   const seen = new Set();
 
-  function notice(text, eventId) {
-    if (!preferences.notifications || (eventId && seen.has(eventId))) return;
+  function notice(kind, text, eventId) {
+    if (!preferences.notifications || preferences.notice[kind] === false || (eventId && seen.has(eventId))) return;
     if (eventId) seen.add(eventId);
     if (seen.size > 1000) seen.delete(seen.values().next().value);
     const list = byId('activity');
@@ -62,7 +64,7 @@ async function boot() {
   };
 
   const storage = setupStorage(getClient, policy, getPreferences, notice);
-  const workshop = setupWorkshopSync(getClient, getPreferences);
+  const workshop = setupWorkshopSync(getClient, getPreferences, notice);
   const push = setupPush(policy, getClient);
   const account = setupAccount(getClient, recovery, storage, policy, async user => {
     try { localStorage.removeItem('hexfield.pilot.preferences.' + user); } catch { /* Browser storage can be unavailable. */ }
@@ -70,6 +72,7 @@ async function boot() {
     status('Account deactivated. Hosted Vault records and share links were removed.');
   });
   const messenger = setupMessenger(getClient, policy, getPreferences, account.verify, notice);
+  const protectShare = setupProtectShare(getClient, messenger, storage, showPage);
 
   function showPage(id, focus = false) {
     for (const control of byId('workspace').querySelectorAll('nav [data-page]')) {
@@ -91,22 +94,34 @@ async function boot() {
     try {
       const value = JSON.parse(localStorage.getItem('hexfield.pilot.preferences.' + id));
       preferences.notifications = value?.notifications === true;
+      for (const type of noticeTypes) preferences.notice[type] = value?.notice?.[type] !== false;
       preferences.receipts = value?.receipts === true;
+      preferences.drafts = value?.drafts === true;
       for (const name of ['package', 'experiment', 'progress']) preferences.sync[name] = value?.sync?.[name] === true;
     } catch { /* Browser storage is optional for preferences. */ }
     byId('notifications').checked = preferences.notifications;
+    for (const control of byId('notice-types').querySelectorAll('[data-notice]')) {
+      control.checked = preferences.notice[control.dataset.notice] !== false;
+      control.disabled = !preferences.notifications;
+    }
     byId('receipts').checked = preferences.receipts;
+    byId('drafts').checked = preferences.drafts;
     for (const checkbox of document.querySelectorAll('[data-sync]')) checkbox.checked = preferences.sync[checkbox.dataset.sync];
   }
 
-  for (const checkbox of document.querySelectorAll('#notifications, #receipts, [data-sync]')) {
+  for (const checkbox of document.querySelectorAll('#notifications, #receipts, #drafts, [data-sync], [data-notice]')) {
     checkbox.addEventListener('change', () => {
       if (checkbox.dataset.sync) preferences.sync[checkbox.dataset.sync] = checkbox.checked;
+      else if (checkbox.dataset.notice) preferences.notice[checkbox.dataset.notice] = checkbox.checked;
       else preferences[checkbox.id] = checkbox.checked;
+      if (checkbox.id === 'notifications') {
+        for (const control of byId('notice-types').querySelectorAll('[data-notice]')) control.disabled = !checkbox.checked;
+      }
       try {
         localStorage.setItem('hexfield.pilot.preferences.' + client.getUserId(), JSON.stringify(preferences));
       } catch { status('Preferences apply until this tab closes.'); }
       if (checkbox.dataset.sync) workshop.refresh();
+      if (checkbox.id === 'drafts') void messenger.draftPreference(client).catch(() => status('Local draft storage is unavailable.'));
     });
   }
   click('clear-activity', () => byId('activity').replaceChildren());
@@ -158,9 +173,11 @@ async function boot() {
       client = next;
       messenger.attach(next);
       next.on(CryptoEvent.VerificationRequestReceived, account.verify);
-      next.on(CryptoEvent.UserTrustStatusChanged, () => {
+      next.on(CryptoEvent.UserTrustStatusChanged, (id, trust) => {
         if (getClient() !== next) return;
         messenger.trustChanged();
+        protectShare.refreshRooms();
+        if (trust?.needsUserApproval) notice('security', 'A verified identity changed. Review it before sending.');
         if (!byId('account').hidden) void account.refresh().catch(() => {});
       });
       next.on('sync', state => {
@@ -168,6 +185,7 @@ async function boot() {
         const badge = byId('connection');
         badge.textContent = ['PREPARED', 'SYNCING'].includes(state) ? 'Matrix connected' :
           'Matrix sync: ' + state.toLowerCase();
+        protectShare.refreshRooms();
       });
       next.on('Session.logged_out', () => {
         if (getClient() === next) void disconnect(false).then(() => status('This Matrix session expired or was revoked.'));
@@ -180,6 +198,7 @@ async function boot() {
       const fromWorkshop = location.hash === '#workshop' && window.opener;
       showPage(fromWorkshop ? 'vault' : 'messenger');
       byId('workshop-sync-panel').open = Boolean(fromWorkshop);
+      protectShare.show();
       status('Signed in. Verify this device and recipients before sending.');
     } catch (error) {
       next.stopClient();
@@ -205,6 +224,8 @@ async function boot() {
     sessionStorage.removeItem(sessionKey);
     account.clear();
     messenger.clear();
+    const localCleanup = messenger.clearLocal(previous).catch(() => false);
+    protectShare.clear();
     storage.clear();
     byId('activity').replaceChildren();
     seen.clear();
@@ -217,7 +238,7 @@ async function boot() {
       status('Signed out. Browser key storage cleanup failed.');
       return;
     }
-    status('Signed out of this Matrix session.');
+    status(await localCleanup === false ? 'Signed out. Local message cleanup failed.' : 'Signed out of this Matrix session.');
   }
 
   const starter = () => createClient({ baseUrl: location.origin, logger });

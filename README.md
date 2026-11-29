@@ -61,4 +61,4 @@ The Lab and Playground reveal intermediate AES values. Use public examples in th
 
 ## Connected pilot
 
-The local P2 workspace includes Matrix messaging, Cloud Vault, and Secure Links. See [Connected pilot setup](pilot/README.md) and the [release acceptance record](docs/releases/p2-pilot.md).
+The local P2 workspace includes Matrix messaging, Cloud Vault, and Secure Links. After installing the native Synapse dependency, `npm run start:connected` starts the workshop, gateway, and homeserver. See the [connected pilot setup](pilot/README.md) and [release acceptance record](docs/releases/p2-pilot.md).

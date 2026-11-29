@@ -1,4 +1,5 @@
 import { buildPackage, encodeBoundedText, generateAccessKey, inspectPackagePrefix, MAX_FILE_BYTES, MAX_HEADER_PREFIX_BYTES, MAX_PACKAGE_BYTES, openPackage, validateAccessSecret } from './aesx-draft.js';
+import { PACKAGE_CHANNEL, PILOT_ORIGIN, WORKSHOP_ORIGIN } from './workshop-sync.js';
 
 const get = id => document.getElementById(id);
 const sender = get('protect-form');
@@ -436,6 +437,51 @@ get('package-download').addEventListener('click', () => {
   const item = currentPackage();
   if (item) download(new Blob([item.encrypted], { type: 'application/octet-stream' }), item.name);
 });
+
+for (const [id, mode] of [['package-link', 'link'], ['package-recipient', 'recipient']]) {
+  get(id).addEventListener('click', () => {
+    const item = currentPackage();
+    if (!item) return;
+    if (location.origin !== WORKSHOP_ORIGIN) {
+      senderStatus.textContent = 'Open the local workshop at ' + WORKSHOP_ORIGIN + ' to share with the connected pilot.';
+      return;
+    }
+    const run = senderRun;
+    const peer = window.open(PILOT_ORIGIN + '/#protect-' + mode, '_blank');
+    if (!peer) {
+      senderStatus.textContent = 'Allow the connected workspace to open in a new tab.';
+      return;
+    }
+    const stop = () => window.removeEventListener('message', receive);
+    const timeout = setTimeout(stop, 30_000);
+    async function receive(event) {
+      if (event.source !== peer || event.origin !== PILOT_ORIGIN || event.data?.channel !== PACKAGE_CHANNEL ||
+          event.data.mode !== mode || event.data.action !== 'ready') return;
+      clearTimeout(timeout);
+      stop();
+      try {
+        if (run !== senderRun || currentPackage() !== item) throw new Error('The selected package changed. Open sharing again.');
+        let packageText = item.encrypted;
+        let key;
+        if (mode === 'recipient') {
+          const entries = await openPackage(packageText, item.key || get('protect-secret').value);
+          try {
+            key = generateAccessKey();
+            packageText = await buildPackage(entries, { mode: 'generated', secret: key });
+          } finally {
+            for (const entry of entries) entry.bytes.fill(0);
+          }
+        }
+        if (run !== senderRun || currentPackage() !== item) throw new Error('The selected package changed. Open sharing again.');
+        peer.postMessage({ channel: PACKAGE_CHANNEL, mode, packageText, key }, PILOT_ORIGIN);
+      } catch (error) {
+        peer.postMessage({ channel: PACKAGE_CHANNEL, mode, error: true }, PILOT_ORIGIN);
+        senderStatus.textContent = error.message;
+      }
+    }
+    window.addEventListener('message', receive);
+  });
+}
 
 receiver.addEventListener('submit', async event => {
   event.preventDefault();

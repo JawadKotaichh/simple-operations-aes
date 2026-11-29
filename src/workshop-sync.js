@@ -1,6 +1,7 @@
 export const PILOT_ORIGIN = 'http://127.0.0.1:4174';
 export const WORKSHOP_ORIGIN = 'http://127.0.0.1:4173';
 export const WORKSHOP_CHANNEL = 'hexfield-workshop-v1';
+export const PACKAGE_CHANNEL = 'hexfield-package-v1';
 export const WORKSHOP_CATEGORIES = ['progress', 'experiment'];
 
 const topicCount = 9;

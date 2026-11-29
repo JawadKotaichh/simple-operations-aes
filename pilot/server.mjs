@@ -193,7 +193,8 @@ export function createPilotServer({
     res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'");
     try {
       const notify = /^\/internal\/matrix-push\/([\w-]{43})$/.exec(req.url ?? '');
-      if (push && notify && req.method === 'POST' && push.accepts(req.socket.remoteAddress)) {
+      if (push && notify && req.method === 'POST' && !req.headers.origin && !req.headers['sec-fetch-site'] &&
+          push.accepts(req.socket.remoteAddress)) {
         rateLimit('matrix-push', 360);
         writeJson(res, await push.notify(notify[1], await smallJson(req)));
         return;
@@ -408,8 +409,8 @@ if (process.argv[1] && join(process.argv[1]) === join(import.meta.filename)) {
   const subject = process.env.PILOT_PUSH_SUBJECT;
   const push = subject && createPushService({
     store, upstream, subject, keys: await loadVapid(process.env.PILOT_VAPID_FILE ?? join(import.meta.dirname, 'vapid.json')),
-    synapseAddress: process.env.PILOT_PUSH_SOURCE,
-    callbackRoot: 'http://gateway:4174/internal/matrix-push/',
+    synapseAddress: '127.0.0.1',
+    callbackRoot: 'http://127.0.0.1:4174/internal/matrix-push/',
   });
   const issuer = process.env.PILOT_OIDC_ISSUER ? new URL(process.env.PILOT_OIDC_ISSUER) : undefined;
   if (issuer && (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.hash || issuer.search)) {

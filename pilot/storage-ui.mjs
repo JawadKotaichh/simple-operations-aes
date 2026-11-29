@@ -27,6 +27,8 @@ export function setupStorage(getClient, policy, preferences, notice) {
   let records = [];
   let conflict;
   let generation = 0;
+  let stagedLink;
+  const linkRequests = new Map();
   const auth = (path, options) => {
     const client = getClient();
     if (!client) fail('Sign in to continue.');
@@ -89,7 +91,7 @@ export function setupStorage(getClient, policy, preferences, notice) {
     const panel = byId('conflict');
     panel.hidden = false;
     conflict = { kind, payload, record };
-    notice('A Vault revision conflict needs review.');
+    notice('sync', 'A Vault revision conflict needs review.');
     panel.replaceChildren(element('p', 'The cloud record changed. Keep both to preserve your upload and the current cloud revision.'),
       button('Keep both', async () => {
         if (!conflict) return;
@@ -156,6 +158,10 @@ export function setupStorage(getClient, policy, preferences, notice) {
     const currentGeneration = generation;
     const links = await auth('links');
     if (generation !== currentGeneration) return;
+    for (const link of links) {
+      if (linkRequests.has(link.id) && link.requests > linkRequests.get(link.id)) notice('link', 'A Secure Link was used to retrieve ciphertext.');
+      linkRequests.set(link.id, link.requests);
+    }
     byId('links').replaceChildren(...links.map(link => {
       const row = element('li');
       const history = element('ul');
@@ -179,7 +185,7 @@ export function setupStorage(getClient, policy, preferences, notice) {
         await auth('links/' + link.id, { method: 'DELETE' });
         byId('share-result').hidden = true;
         byId('share-url').value = '';
-        notice('A share link was revoked.');
+        notice('link', 'A share link was revoked.');
         await refreshLinks();
       }));
       return row;
@@ -193,11 +199,15 @@ export function setupStorage(getClient, policy, preferences, notice) {
     const requests = field(form, 'requests').value;
     const params = new URLSearchParams({ hours });
     if (requests) params.set('requests', requests);
-    const body = await aesxFile(field(form, 'file').files[0]);
+    const selected = field(form, 'file').files[0];
+    const staged = stagedLink;
+    if (selected && staged) fail('Discard the package staged from Protect before selecting another file.');
+    const body = staged?.body ?? await aesxFile(selected);
     const result = await auth('links?' + params, { method: 'POST', body });
     byId('share-url').value = location.origin + '/#share=' + result.token;
     byId('share-result').hidden = false;
     status('Link created. Copy it now and provide the AESX secret separately.');
+    if (stagedLink === staged) staged?.complete();
     await refreshLinks();
   });
   click('refresh-links', refreshLinks);
@@ -211,6 +221,7 @@ export function setupStorage(getClient, policy, preferences, notice) {
     status('Hosted Vault records and links deleted.');
   });
   return {
+    stageLink(body, complete) { stagedLink = body ? { body, complete } : undefined; },
     refreshVault,
     refreshLinks,
     exportMetadata: async () => ({
@@ -219,6 +230,7 @@ export function setupStorage(getClient, policy, preferences, notice) {
     }),
     clear() {
       generation += 1;
+      linkRequests.clear();
       clearConflict();
       records = [];
       selection();

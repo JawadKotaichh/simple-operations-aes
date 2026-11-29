@@ -3,7 +3,7 @@ import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { buildPackage } from '../src/aesx-draft.js';
+import { buildPackage, openPackage } from '../src/aesx-draft.js';
 
 const origin = 'http://127.0.0.1:4174';
 const accountA = process.env.PILOT_TEST_ALICE ?? 'alice';
@@ -120,6 +120,72 @@ try {
   const direct = await send(alice, marker);
   await form(bob, 'timeline').getByText(marker, { exact: true }).waitFor();
 
+  phase = 'restore encrypted drafts, hidden messages and change room lifetime';
+  await alice.getByRole('button', { name: 'Account and privacy' }).click();
+  await alice.getByLabel('Save encrypted text drafts in this browser across reloads').check();
+  await alice.getByRole('button', { name: 'Messenger', exact: true }).click();
+  const draft = marker + ' saved draft';
+  const editor = form(alice, 'compose').getByLabel('Message', { exact: true });
+  await editor.fill(draft);
+  await alice.waitForFunction(() => Object.keys(localStorage).some(key => key.includes(':draft:')));
+  assert.equal(await alice.evaluate(text => Object.values(localStorage).some(value => value.includes(text)), draft), false);
+  const selectDirect = page => form(page, 'rooms').locator('[data-room-id=' + JSON.stringify(direct.room) + ']').click();
+  await alice.reload();
+  await selectDirect(alice);
+  await alice.waitForFunction(text => document.querySelector('#compose textarea').value === text, draft);
+  await send(alice, draft);
+  await timelineRow(bob, draft).getByRole('button', { name: 'Hide on this device' }).click();
+  await bob.reload();
+  await selectDirect(bob);
+  await timelineRow(bob, marker).waitFor();
+  assert.equal(await timelineRow(bob, draft).count(), 0);
+  await alice.locator('#joined summary').click();
+  const lifetime = form(alice, 'room-retention');
+  await lifetime.getByLabel('Message lifetime').selectOption('24');
+  await lifetime.getByRole('button').click();
+  await alice.getByText('Message lifetime updated.', { exact: false }).waitFor();
+  const retention = await alice.request.get(origin + '/_matrix/client/v3/rooms/' + encodeURIComponent(direct.room) + '/state/m.room.retention/', {
+    headers: { Authorization: 'Bearer ' + await accessToken(alice) },
+  });
+  assert.equal((await retention.json()).max_lifetime, 86_400_000);
+
+  phase = 'stage Protect packages for a Secure Link and verified Matrix recipient';
+  const workshop = await alice.context().newPage();
+  await workshop.goto('http://127.0.0.1:4173/protect');
+  await workshop.locator('#protect-text').fill(marker);
+  await workshop.getByRole('button', { name: 'Encrypt package', exact: true }).click();
+  await workshop.locator('#protect-result').waitFor();
+  async function stageFromProtect(button, expected) {
+    const opened = workshop.waitForEvent('popup');
+    await workshop.getByRole('button', { name: button, exact: true }).click();
+    const popup = await opened;
+    await popup.getByRole('button', { name: 'Move staged package to the signed-in tab' }).click();
+    await alice.locator('#protect-share-state').getByText(expected, { exact: false }).waitFor();
+    await popup.close();
+  }
+  await stageFromProtect('Create secure link', 'Package selected in Protect.');
+  await form(alice, 'link-create').getByRole('button', { name: 'Create retrieval link' }).click();
+  await alice.getByText('Link created.', { exact: false }).waitFor();
+  await stageFromProtect('Send to verified recipient', 'Package ready to send.');
+  const recipient = form(alice, 'protect-recipient');
+  await recipient.getByLabel('Direct conversation').selectOption(direct.room);
+  const encryptedDelivery = alice.waitForResponse(reply => reply.ok() && reply.url().includes('/send/m.room.encrypted/'));
+  await recipient.getByRole('button', { name: 'Send encrypted package' }).click();
+  const wire = (await encryptedDelivery).request().postDataJSON();
+  assert.ok(wire.ciphertext);
+  assert.equal(JSON.stringify(wire).includes('Protected AESX package'), false);
+  const packageRow = timelineRow(bob, 'Protected AESX package');
+  await packageRow.getByText('Reveal AESX unlock key').click();
+  const unlockKey = await packageRow.locator('details p').innerText();
+  assert.match(unlockKey, /^[a-f0-9]{32}$/i);
+  assert.equal(JSON.stringify(wire).includes(unlockKey), false);
+  const stagedDownload = bob.waitForEvent('download');
+  await packageRow.getByRole('button', { name: 'Download encrypted attachment' }).click();
+  const stagedBytes = await readFile(await (await stagedDownload).path(), 'utf8');
+  const openedEntries = await openPackage(stagedBytes, unlockKey);
+  assert.equal(Buffer.from(openedEntries[0].bytes).toString(), marker);
+  await workshop.close();
+
   phase = 'send and restore a Matrix attachment';
   const bytes = Buffer.from('synthetic attachment bytes');
   await form(alice, 'compose').getByLabel('Optional attachment').setInputFiles({
@@ -137,8 +203,9 @@ try {
   });
   assert.ok(cipher.ok());
   assert.equal((await cipher.body()).equals(bytes), false);
+  const ordinaryAttachment = timelineRow(bob, marker + ' attachment').getByRole('button', { name: 'Download encrypted attachment' });
   const download = bob.waitForEvent('download');
-  await bob.getByRole('button', { name: 'Download encrypted attachment' }).click();
+  await ordinaryAttachment.click();
   assert.deepEqual(await readFile(await (await download).path()), bytes);
   await bob.route('**/_matrix/client/v1/media/download/**', async route => {
     const response = await route.fetch();
@@ -146,7 +213,7 @@ try {
     changed[0] ^= 1;
     await route.fulfill({ response, body: changed });
   }, { times: 1 });
-  await bob.getByRole('button', { name: 'Download encrypted attachment' }).click();
+  await ordinaryAttachment.click();
   await bob.getByText('Mismatched SHA-256 digest', { exact: true }).waitFor();
 
   phase = 'deliver ciphertext across an offline reconnect';
