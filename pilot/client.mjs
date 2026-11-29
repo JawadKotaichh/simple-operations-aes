@@ -8,6 +8,7 @@ import { setupWorkshopSync } from './workshop-ui.mjs';
 import { setupPush } from './push-ui.mjs';
 import { setupProtectShare } from './protect-share.mjs';
 import { byId, click, element, fail, field, status, submit } from './ui.mjs';
+import { VAULT_CHANNEL } from '../src/workshop-sync.js';
 
 const sessionKey = 'hexfield.pilot.session';
 const sas = 'm.sas.v1';
@@ -64,7 +65,27 @@ async function boot() {
   };
 
   const storage = setupStorage(getClient, policy, getPreferences, notice);
-  const workshop = setupWorkshopSync(getClient, getPreferences, notice);
+  const embedded = byId('workshop-inline').querySelector('iframe');
+  let vaultCopyPending = false;
+  window.addEventListener('message', async event => {
+    if (event.source !== embedded.contentWindow || event.origin !== location.origin ||
+        event.data?.channel !== VAULT_CHANNEL || event.ports.length !== 1) return;
+    const [port] = event.ports;
+    if (vaultCopyPending) {
+      port.postMessage('Wait for the current Vault upload.');
+      port.close();
+      return;
+    }
+    vaultCopyPending = true;
+    try {
+      if (!(event.data.blob instanceof Blob)) fail('Choose a supported AESX package.');
+      await storage.copySelectedPackage(event.data.blob);
+      port.postMessage('Encrypted package copied to Cloud Vault.');
+    } catch (error) {
+      port.postMessage(error.status === 413 ? 'The Cloud Vault storage quota was exceeded.' : error.message);
+    } finally { vaultCopyPending = false; port.close(); }
+  });
+  const workshop = setupWorkshopSync(getClient, getPreferences, notice, policy);
   const push = setupPush(policy, getClient);
   const account = setupAccount(getClient, recovery, storage, policy, async user => {
     try { localStorage.removeItem('hexfield.pilot.preferences.' + user); } catch { /* Browser storage can be unavailable. */ }
@@ -72,7 +93,7 @@ async function boot() {
     status('Account deactivated. Hosted Vault records and share links were removed.');
   });
   const messenger = setupMessenger(getClient, policy, getPreferences, account.verify, notice);
-  const protectShare = setupProtectShare(getClient, messenger, storage, showPage);
+  const protectShare = setupProtectShare(getClient, messenger, storage, showPage, new URL(policy.workshopOrigin, location.origin).origin);
 
   function showPage(id, focus = false) {
     for (const control of byId('workspace').querySelectorAll('nav [data-page]')) {
@@ -97,7 +118,7 @@ async function boot() {
       for (const type of noticeTypes) preferences.notice[type] = value?.notice?.[type] !== false;
       preferences.receipts = value?.receipts === true;
       preferences.drafts = value?.drafts === true;
-      for (const name of ['package', 'experiment', 'progress']) preferences.sync[name] = value?.sync?.[name] === true;
+      for (const name of ['package', 'experiment', 'progress', 'preferences']) preferences.sync[name] = value?.sync?.[name] === true;
     } catch { /* Browser storage is optional for preferences. */ }
     byId('notifications').checked = preferences.notifications;
     for (const control of byId('notice-types').querySelectorAll('[data-notice]')) {
@@ -289,7 +310,38 @@ async function boot() {
       throw error;
     }
   });
+  if (['invite', 'public'].includes(policy.registrationMode)) {
+    const panel = byId('registration');
+    const form = byId('register');
+    const invitation = field(form, 'invitation');
+    invitation.required = policy.registrationMode === 'invite';
+    invitation.disabled = !invitation.required;
+    invitation.closest('label').hidden = invitation.disabled;
+    panel.hidden = false;
+    submit('register', async form => {
+      const username = field(form, 'username').value.trim();
+      const password = field(form, 'password').value;
+      if (password !== field(form, 'confirmation').value) fail('The passwords must match.');
+      const code = invitation.disabled ? undefined : invitation.value.trim();
+      field(form, 'password').value = '';
+      field(form, 'confirmation').value = '';
+      await api('register', null, { method: 'POST', body: { username, password, invitation: code }, json: true });
+      form.reset();
+      panel.open = false;
+      const login = byId('login');
+      field(login, 'username').value = username;
+      field(login, 'password').focus();
+      status('Account created. Sign in to enroll this browser, then set up encrypted recovery in Account and privacy.');
+    });
+  }
   click('logout', () => disconnect(true));
+  if (policy.oidcLogout) {
+    byId('logout-provider').hidden = false;
+    click('logout-provider', async () => {
+      await disconnect(true);
+      location.assign(policy.oidcLogout);
+    });
+  }
   byId('signin').hidden = false;
   status('Sign in to the local pilot.');
   let previous;

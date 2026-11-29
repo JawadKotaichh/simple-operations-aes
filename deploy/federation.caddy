@@ -1,0 +1,8 @@
+@federation path /_matrix/federation/* /_matrix/key/*
+handle @federation {
+	reverse_proxy 127.0.0.1:8008
+}
+handle /.well-known/matrix/server {
+	header Content-Type application/json
+	respond `{"m.server":"{$HEXFIELD_HOST}:443"}` 200
+}

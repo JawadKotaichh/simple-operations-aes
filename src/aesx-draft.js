@@ -1,4 +1,5 @@
 /** @typedef {{ name: string, type: 'text' | 'file', bytes: Uint8Array, mime?: string }} DraftEntry */
+/** @typedef {Omit<DraftEntry, 'bytes'> & { bytes: Uint8Array | Blob }} PackageEntry */
 /** @typedef {{ mode: 'key' | 'generated' | 'password', secret: string }} PackageAccess */
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_MANIFEST = 64 * 1024;
@@ -150,23 +151,27 @@ export function generateAccessKey() {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
-/** @param {DraftEntry[]} entries @param {PackageAccess} access */
-export async function buildPackage(entries, access) {
+/** @param {PackageEntry[]} entries @param {PackageAccess} access
+ * @param {{signal?: AbortSignal, onProgress?: (message: string) => void}} [options]
+ */
+export async function buildPackage(entries, access, { signal, onProgress } = {}) {
+  signal?.throwIfAborted();
   if (!entries.length || entries.length > 64) throw new Error('Select between 1 and 64 entries.');
   if (!access || !['key', 'generated', 'password'].includes(access.mode)) throw new Error('Unsupported unlock method.');
   validateAccessSecret(access.mode === 'password' ? 'password' : 'key', access.secret);
   let total = 0;
   const names = new Set();
   const metadata = entries.map(({ name, type, bytes, mime }) => {
-    if (!safeName(name) || !['text', 'file'].includes(type) || !(bytes instanceof Uint8Array)) {
+    if (!safeName(name) || !['text', 'file'].includes(type) || !(bytes instanceof Uint8Array || bytes instanceof Blob)) {
       throw new Error('Invalid entry name or type.');
     }
     const normalizedName = name.normalize('NFC').toLowerCase();
     if (names.has(normalizedName)) throw new Error('Entry names must be unique.');
     names.add(normalizedName);
-    total += bytes.length;
+    const length = bytes instanceof Uint8Array ? bytes.length : bytes.size;
+    total += length;
     if (total > MAX_FILE) throw new Error('The draft package limit is 25 MiB total.');
-    return { name, type, length: bytes.length, mime: mediaTypeHint(mime) };
+    return { name, type, length, mime: mediaTypeHint(mime) };
   });
   const manifest = encoder.encode(JSON.stringify({ v: VERSION, entries: metadata }));
   if (manifest.length > MAX_MANIFEST) throw new Error('Manifest too large.');
@@ -174,20 +179,39 @@ export async function buildPackage(entries, access) {
   new DataView(payload.buffer).setUint32(0, manifest.length);
   payload.set(manifest, 4);
   let offset = 4 + manifest.length;
-  for (const { bytes } of entries) {
-    payload.set(bytes, offset);
-    offset += bytes.length;
-  }
   const header = accessHeader(access);
   const protectedHeader = encode(encoder.encode(JSON.stringify(header)));
   const nonce = crypto.getRandomValues(new Uint8Array(12));
   try {
+    for (const [index, { bytes }] of entries.entries()) {
+      signal?.throwIfAborted();
+      if (bytes instanceof Uint8Array) {
+        payload.set(bytes, offset);
+        offset += bytes.length;
+      } else {
+        onProgress?.(`Reading file ${index + 1} of ${entries.length}.`);
+        signal?.throwIfAborted();
+        const source = new Uint8Array(await bytes.arrayBuffer());
+        try {
+          signal?.throwIfAborted();
+          if (source.length !== metadata[index].length) throw new Error('File size changed while reading.');
+          payload.set(source, offset);
+          offset += source.length;
+        } finally { source.fill(0); }
+      }
+    }
+    onProgress?.('Preparing the unlock method.');
     const wrapping = await wrappingKey(header, access.secret, 'wrapKey');
+    signal?.throwIfAborted();
     const content = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 128 }, true, ['encrypt']);
     const wrapped = new Uint8Array(await crypto.subtle.wrapKey('raw', content, wrapping, 'AES-KW'));
+    signal?.throwIfAborted();
+    onProgress?.('Encrypting and authenticating the package.');
+    signal?.throwIfAborted();
     const sealed = new Uint8Array(await crypto.subtle.encrypt({
       name: 'AES-GCM', iv: nonce, additionalData: encoder.encode(protectedHeader), tagLength: 128,
     }, content, payload));
+    signal?.throwIfAborted();
     return [protectedHeader, encode(wrapped), encode(nonce),
       encode(sealed.subarray(0, -16)), encode(sealed.subarray(-16))].join('.');
   } finally {
@@ -276,8 +300,9 @@ export function inspectPackage(serialized) {
   return envelope(serialized).header.alg === passwordAlgorithm ? 'password' : 'key';
 }
 
-/** @param {string} serialized @param {string} secret */
-export async function openPackage(serialized, secret) {
+/** @param {string} serialized @param {string} secret @param {AbortSignal} [signal] */
+export async function openPackage(serialized, secret, signal) {
+  signal?.throwIfAborted();
   const { header, segments: [protectedHeader, wrapped, nonce, ciphertext, tag] } = envelope(serialized);
   let payload;
   try {
@@ -285,6 +310,7 @@ export async function openPackage(serialized, secret) {
     if (ciphertextLength > MAX_PAYLOAD) throw new Error('Ciphertext exceeds limit.');
     for (const segment of [wrapped, nonce, ciphertext, tag]) validateEncoding(segment);
     const wrapping = await wrappingKey(header, secret, 'unwrapKey');
+    signal?.throwIfAborted();
     const content = await crypto.subtle.unwrapKey(
       'raw', decode(wrapped), wrapping, 'AES-KW', { name: 'AES-GCM', length: 128 }, false, ['decrypt'],
     );
@@ -295,9 +321,11 @@ export async function openPackage(serialized, secret) {
       name: 'AES-GCM', iv: decode(nonce), additionalData: encoder.encode(protectedHeader), tagLength: 128,
     }, content, sealed));
   } catch {
+    signal?.throwIfAborted();
     throw new Error('Could not authenticate the package. Check the unlock secret and file.');
   }
   try {
+    signal?.throwIfAborted();
     const length = new DataView(payload.buffer).getUint32(0);
     if (length > MAX_MANIFEST || length > payload.length - 4) throw new Error('Invalid manifest length.');
     if (payload.length - 4 - length > MAX_FILE) throw new Error('Package content exceeds limit.');

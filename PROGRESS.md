@@ -1,5 +1,7 @@
 # Progress
 
+2026-11-29: Added Pages-aware static builds, native service deployment, PostgreSQL gateway storage and migration, invitation onboarding, standard Matrix annotations, same-tab Workshop sync, media quota reconciliation, and encrypted backup tooling. A separate PostgreSQL restore opened both migrated Vault revisions. See [release acceptance](docs/RELEASE_ACCEPTANCE.md) and [test results](TEST_RESULTS.md) for actual test coverage and outstanding validation.
+
 2026-11-28: Added automatic opt-in Workshop sync, account erasure and Synapse media cleanup, an optional OIDC passkey-provider profile and generic background Web Push. Edge verified cross-device sync and conflict resolution, account and media erasure, real recipient identity replacement, and service worker notifications. A disposable Synapse run verified message expiry. A configured external identity provider and live browser push delivery remain to be verified. See [P2 evidence](docs/releases/p2-pilot.md).
 
 2026-11-28: Added the local P2 synthetic-data stack, with the Matrix Rust/WASM client, separate Element peer, Cloud Vault and Secure Links. Verified local encrypted delivery, attachment tamper rejection, offline reconnect, unapproved-device isolation, recovery and revocation, group removal and key rotation, guest redemption and cross-device Vault retrieval. The P1 AESX compatibility gate and independent P2 security review remain open. See [P2 evidence](docs/releases/p2-pilot.md).

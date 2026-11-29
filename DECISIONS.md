@@ -1,5 +1,9 @@
 # Engineering decisions
 
+- Use GitHub Pages for the static Workshop and a native Linux gateway and Synapse behind Caddy. Keep SQLite for development and independent PostgreSQL databases in production.
+- Use Synapse invitation tokens by default. Public password registration and federation require deployment configuration. Link OIDC accounts explicitly when invitation-only mode is active.
+- Keep AESX v1. Read file bundles sequentially and validate v1 on representative low-memory devices before raising limits or specifying a new format.
+
 - Vault and protected-key bulk removal targets the IDs known to the confirming tab, including Vault entries hidden by filters; records subsequently saved elsewhere are preserved. A refresh failure after a committed mutation is reported separately from transaction failure.
 
 - 2026-11-24: The product target is the complete HEXFIELD platform, potentially public-facing later; development remains local. Public deployment, purchases, domain registration and production security approval remain separate decisions.

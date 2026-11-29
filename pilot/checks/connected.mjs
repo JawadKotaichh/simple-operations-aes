@@ -8,6 +8,7 @@ import { createPushService, validateSubscription } from '../push.mjs';
 import { createPilotServer } from '../server.mjs';
 import { openStore, RequestError } from '../store.mjs';
 import { loadPolicy } from '../policy.mjs';
+import { reconcileMedia } from '../media-reconciliation.mjs';
 
 const owner = '@alice:hexfield.local';
 const other = '@bob:hexfield.local';
@@ -26,25 +27,25 @@ test('Workshop snapshots exclude unexpected fields and constrain public recipes'
   assert.equal(progress.answer, undefined);
 });
 
-test('Workshop compares record identity and version; retirement clears and blocks new data', () => {
+test('Workshop compares record identity and version; retirement clears and blocks new data', async () => {
   const store = openStore(':memory:', loadPolicy({}));
   try {
-    const record = store.write(owner, { expected: 0, kind: 'workshop-progress', payload: bytes });
-    assert.equal(store.workshop(other, 'workshop-progress'), undefined);
-    assert.throws(() => store.write(owner, { expected: 1, expectedId: 'wrong-id', kind: 'workshop-progress', payload: bytes }), { status: 409 });
-    assert.equal(store.write(owner, { expected: 1, expectedId: record.id, kind: 'workshop-progress', payload: bytes }).revision, 2);
-    const share = store.createLink(owner, bytes, 1, null);
-    store.savePush(owner, 'DEVICE', 'subscription-id', 'test-subscription');
-    store.retire(owner);
-    store.retire(owner);
-    assert.equal(store.retired(owner), true);
-    assert.equal(store.usage(owner), 0);
-    assert.equal(store.workshop(owner, 'workshop-progress'), undefined);
-    assert.equal(store.pushById('subscription-id'), undefined);
-    assert.throws(() => store.redeem(share.token), { status: 404 });
-    assert.throws(() => store.write(owner, { expected: 0, kind: 'workshop-progress', payload: bytes }), { status: 403 });
-    assert.equal(store.retired(other), false);
-  } finally { store.close(); }
+    const record = await store.write(owner, { expected: 0, kind: 'workshop-progress', payload: bytes });
+    assert.equal(await store.workshop(other, 'workshop-progress'), undefined);
+    await assert.rejects(() => store.write(owner, { expected: 1, expectedId: 'wrong-id', kind: 'workshop-progress', payload: bytes }), { status: 409 });
+    assert.equal((await store.write(owner, { expected: 1, expectedId: record.id, kind: 'workshop-progress', payload: bytes })).revision, 2);
+    const share = await store.createLink(owner, bytes, 1, null);
+    await store.savePush(owner, 'DEVICE', 'subscription-id', 'test-subscription');
+    await store.retire(owner);
+    await store.retire(owner);
+    assert.equal(await store.retired(owner), true);
+    assert.equal(await store.usage(owner), 0);
+    assert.equal(await store.workshop(owner, 'workshop-progress'), undefined);
+    assert.equal(await store.pushById('subscription-id'), undefined);
+    await assert.rejects(() => store.redeem(share.token), { status: 404 });
+    await assert.rejects(() => store.write(owner, { expected: 0, kind: 'workshop-progress', payload: bytes }), { status: 403 });
+    assert.equal(await store.retired(other), false);
+  } finally { await store.close(); }
 });
 
 async function local(server) {
@@ -54,6 +55,70 @@ async function local(server) {
 }
 
 const shutdown = server => new Promise(resolve => server.close(resolve));
+
+test('Registration defaults to invitations, validates inputs and completes the Synapse token stage', async () => {
+  const store = openStore(':memory:', loadPolicy({}));
+  let bodies = [];
+  const upstream = createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const input = JSON.parse(Buffer.concat(chunks));
+    bodies.push(input);
+    if (!input.auth) response.writeHead(401).end(JSON.stringify({ session: 'fixture', flows: [{ stages: ['m.login.registration_token'] }] }));
+    else response.writeHead(input.auth.token === 'valid' ? 200 : 403).end(JSON.stringify({ user_id: owner }));
+  });
+  const upstreamURL = await local(upstream);
+  const gateway = createPilotServer({ store, policy: loadPolicy({}), upstream: upstreamURL });
+  const origin = await local(gateway);
+  const register = (input, path = '/api/register') => fetch(new URL(path, origin), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  });
+  const input = { username: 'alice', password: 'synthetic-password', invitation: 'valid' };
+  try {
+    assert.equal((await register(input, '/_matrix/client/v3/register')).status, 403);
+    assert.equal((await register(input, '/_matrix/client/v3/%72egister')).status, 400);
+    assert.equal((await register({ ...input, username: 'idp_reserved' })).status, 400);
+    assert.equal((await register({ ...input, invitation: '' })).status, 400);
+    assert.equal(bodies.length, 0);
+    assert.equal((await register({ ...input, invitation: 'invalid' })).status, 403);
+    bodies = [];
+    const result = await register(input);
+    assert.equal(result.status, 201);
+    assert.deepEqual(await result.json(), { username: 'alice' });
+    assert.equal(bodies[0].inhibit_login, true);
+    assert.deepEqual(bodies[1].auth, { type: 'm.login.registration_token', session: 'fixture', token: 'valid' });
+    assert.equal(bodies[1].admin, undefined);
+  } finally { await shutdown(gateway); await shutdown(upstream); await store.close(); }
+});
+
+test('Media inventory reconciles ambiguous uploads, expiry and concurrent reservations', async () => {
+  let now = 1000;
+  const store = openStore(':memory:', loadPolicy({}), () => now);
+  try {
+    await store.reserveMedia(owner, 50);
+    let calls = 0;
+    let concurrent = true;
+    let expired = false;
+    const request = async () => {
+      calls += 1;
+      if (concurrent) { concurrent = false; await store.reserveMedia(owner, 60); }
+      return Response.json({ media: expired ? [] : [{ media_id: 'uploaded', media_length: 50 }] });
+    };
+    const sweep = () => reconcileMedia(store, 'http://127.0.0.1:8008', 'Bearer synthetic', assert.fail, request);
+    await sweep();
+    assert.equal(calls, 0);
+    now += 300_001;
+    await sweep();
+    assert.equal(await store.usage(owner), 110);
+    now += 300_001;
+    await sweep();
+    await sweep();
+    assert.equal(await store.usage(owner), 50);
+    expired = true;
+    await sweep();
+    assert.equal(await store.usage(owner), 0);
+  } finally { await store.close(); }
+});
 
 test('Browser push forwards a generic event once and removes an expired endpoint', async () => {
   const store = openStore(':memory:', loadPolicy({}));
@@ -79,8 +144,12 @@ test('Browser push forwards a generic event once and removes an expired endpoint
     assert.equal(service.accepts('127.0.0.1'), false);
     const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/fixture', keys: { p256dh: keys.publicKey, auth: 'A'.repeat(22) } };
     assert.throws(() => validateSubscription({ ...subscription, endpoint: 'https://fcm.googleapis.com.example.invalid/push' }), { status: 400 });
-    await service.enable(owner, 'DEVICE', 'Bearer synthetic', subscription);
+    await Promise.all([
+      service.enable(owner, 'DEVICE', 'Bearer synthetic', subscription),
+      service.enable(owner, 'DEVICE', 'Bearer synthetic', { ...subscription, endpoint: subscription.endpoint + '-renewed' }),
+    ]);
     const registration = pusherRequests[0];
+    assert.equal(pusherRequests[1].pushkey, registration.pushkey);
     assert.equal(registration.data.format, 'event_id_only');
     const input = { notification: { devices: [{ app_id: registration.app_id, pushkey: registration.pushkey }],
       event_id: '$first', content: { body: 'must never be forwarded' } } };
@@ -89,10 +158,10 @@ test('Browser push forwards a generic event once and removes an expired endpoint
     assert.deepEqual(notices, ['activity']);
     input.notification.event_id = '$second';
     assert.deepEqual(await service.notify(registration.pushkey, input), { rejected: [registration.pushkey] });
-    assert.equal(service.enabled(owner, 'DEVICE'), false);
+    assert.equal(await service.enabled(owner, 'DEVICE'), false);
   } finally {
     await shutdown(mock);
-    store.close();
+    await store.close();
   }
 });
 
@@ -122,6 +191,6 @@ test('OIDC gateway preserves provider cookies and denies unapproved redirects', 
   } finally {
     await shutdown(gateway);
     await shutdown(upstream);
-    store.close();
+    await store.close();
   }
 });

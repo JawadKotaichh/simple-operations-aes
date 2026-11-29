@@ -21,6 +21,7 @@ class PilotPolicy:
         self.suffix = ":" + config["server_name"]
         self.max_devices = config["max_devices"]
         self.max_participants = config["max_participants"]
+        self.federation = config.get("federation", False)
         self.account_lifecycle = Path(config["account_lifecycle"])
         self.account_lifecycle.mkdir(exist_ok=True, mode=0o700)
         self.media_erasure = Path(config["media_erasure"])
@@ -73,13 +74,14 @@ class PilotPolicy:
 
     async def on_create_room(self, requester, request_content, is_requester_admin):
         invites = request_content.get("invite", [])
-        if len(set(invites)) >= self.max_participants or any(not user.endswith(self.suffix) for user in invites):
+        if len(set(invites)) >= self.max_participants or (not self.federation and any(not user.endswith(self.suffix) for user in invites)):
             raise SynapseError(403, "Pilot participant limit or local-account policy", Codes.FORBIDDEN)
         if request_content.get("invite_3pid"):
             raise SynapseError(403, "Use local Matrix account IDs", Codes.FORBIDDEN)
         if request_content.get("visibility") == "public" or request_content.get("preset") == "public_chat":
             raise SynapseError(403, "Pilot rooms must be private", Codes.FORBIDDEN)
-        request_content.setdefault("creation_content", {})["m.federate"] = False
+        if not self.federation:
+            request_content.setdefault("creation_content", {})["m.federate"] = False
         initial = request_content.setdefault("initial_state", [])
         policies = {
             ENCRYPTION: {"algorithm": ALGORITHM},
@@ -99,7 +101,7 @@ class PilotPolicy:
             )
             direct = state.get(("m.room.create", ""))
             limit = 2 if direct and direct.content.get("local.hexfield.direct") else self.max_participants
-            return bool(event.state_key.endswith(self.suffix) and (already_counted or active < limit)), None
+            return bool((self.federation or event.state_key.endswith(self.suffix)) and (already_counted or active < limit)), None
         if event.type == ENCRYPTION:
             return event.content.get("algorithm") == ALGORITHM, None
         if event.type == HISTORY:
@@ -120,7 +122,7 @@ class PilotPolicy:
                     "User is requesting to verify keys with you. However, your client does not support verification, so you will need to use a different verification method.",
                     f"{event.sender} is requesting to verify your key, but your client does not support in-chat key verification. You will need to use legacy key verification to verify keys.",
                 }
-                and isinstance(recipient, str) and recipient.endswith(self.suffix)
+                and isinstance(recipient, str) and (self.federation or recipient.endswith(self.suffix))
                 and (MEMBER, recipient) in state
                 and isinstance(methods, (tuple, list)) and 0 < len(methods) <= 4
                 and all(method in {"m.sas.v1", "m.qr_code.show.v1", "m.qr_code.scan.v1", "m.reciprocate.v1"} for method in methods)

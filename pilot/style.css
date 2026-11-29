@@ -28,3 +28,4 @@ li { margin-block: 0.4rem; }
 .muted { color: #d0c2de; font-size: 0.9em; }
 #status { min-height: 1.5em; color: #e3c6ff; }
 @media (max-width: 46rem) { .columns { grid-template-columns: minmax(0, 1fr); } }
+.workshop-frame { display: block; width: 100%; min-height: 75vh; margin-block-start: 1rem; border: 1px solid currentColor; }

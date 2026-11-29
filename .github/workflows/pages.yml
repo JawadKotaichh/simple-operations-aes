@@ -1,0 +1,64 @@
+name: Publish HEXFIELD Workshop
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hexfield-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/configure-pages@v5
+        id: pages
+      - run: npm ci
+      - run: npm run verify
+        env:
+          HEXFIELD_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          HEXFIELD_CONNECTED_ORIGIN: ${{ vars.HEXFIELD_CONNECTED_ORIGIN }}
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/pages-browser.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.release.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: release
+      - name: Check published routes and service worker
+        env:
+          PAGE_URL: ${{ steps.release.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          base="${PAGE_URL%/}"
+          curl -fsS --retry 4 "$base/" --output "$RUNNER_TEMP/hexfield-home.html"
+          curl -fsSL --retry 4 "$base/academy/" --output "$RUNNER_TEMP/hexfield-academy.html"
+          cmp "$RUNNER_TEMP/hexfield-home.html" "$RUNNER_TEMP/hexfield-academy.html"
+          curl -fsS --retry 4 "$base/sw.js" --output "$RUNNER_TEMP/hexfield-sw.js"
+          node --check "$RUNNER_TEMP/hexfield-sw.js"

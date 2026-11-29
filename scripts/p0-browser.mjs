@@ -72,7 +72,7 @@ try {
   assert.equal(await routedPage.locator('#protect').evaluate(element => element === document.activeElement), true);
   await routedPage.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Lab', exact: true }).click();
   assert.equal(new URL(routedPage.url()).pathname, '/lab');
-  for (const width of [320, 360, 768, 1024, 1280, 1920]) {
+  for (const width of [320, 360, 375, 390, 430, 768, 1024, 1280, 1920]) {
     await routedPage.setViewportSize({ width, height: 900 });
     const layout = await routedPage.evaluate(async () => {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -574,7 +574,7 @@ try {
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await page.locator('#connectivity').getByText(/Offline app available/).waitFor();
   await page.evaluate(async () => {
-    const cache = await caches.open('hexfield-shell-v53');
+    const cache = await caches.open('hexfield-shell-v54');
     window.savedOfflineModule = await cache.match('/src/aes.js');
     await cache.delete('/src/aes.js');
     window.dispatchEvent(new Event('online'));
@@ -591,7 +591,7 @@ try {
   }), true);
   await context.setOffline(false);
   await page.evaluate(async () => {
-    const cache = await caches.open('hexfield-shell-v53');
+    const cache = await caches.open('hexfield-shell-v54');
     await cache.put('/src/aes.js', window.savedOfflineModule);
     await caches.delete('unrelated-fallback-test');
     window.dispatchEvent(new Event('online'));
@@ -2234,7 +2234,7 @@ try {
             const entries = sizesMiB.map((size, index) => {
               const bytes = new Uint8Array(size * 1024 * 1024);
               bytes.fill(index + 1);
-              return { name: 'benchmark-' + index + '.bin', type: 'file', bytes };
+              return { name: 'benchmark-' + index + '.bin', type: 'file', bytes: new Blob([bytes]) };
             });
             const started = performance.now();
             const serialized = await buildPackage(entries, { mode, secret });
@@ -2245,11 +2245,11 @@ try {
             const openMs = performance.now() - opening;
             await new Promise(resolve => setTimeout(resolve, 60));
             return {
-              inputBytes: entries.reduce((sum, entry) => sum + entry.bytes.length, 0),
+              inputBytes: entries.reduce((sum, entry) => sum + entry.bytes.size, 0),
               packageCharacters: serialized.length,
               sealMs: Math.round(sealMs), openMs: Math.round(openMs),
               exact: restored.length === entries.length && restored.every((entry, index) =>
-                entry.name === entries[index].name && entry.bytes.length === entries[index].bytes.length
+                entry.name === entries[index].name && entry.bytes.length === entries[index].bytes.size
                 && entry.bytes.every(byte => byte === index + 1)),
             };
           }, { ...scenario, secret: scenario.mode === 'key' ? sampleKey : 'synthetic benchmark passphrase' });
@@ -2300,7 +2300,7 @@ try {
   }));
   await migrationPage.goto(origin + '/migration-seed');
   await migrationPage.evaluate(async () => {
-    const oldCache = await caches.open('hexfield-shell-v52');
+    const oldCache = await caches.open('hexfield-shell-v53');
     await oldCache.put('/old-shell', new Response('old'));
     const unrelated = await caches.open('unrelated-test-cache');
     await unrelated.put('/unrelated', new Response('unrelated'));
@@ -2318,10 +2318,10 @@ try {
   }));
   await migrationPage.goto(origin + '/');
   await migrationPage.evaluate(() => navigator.serviceWorker.ready.then(() => true));
-  await migrationPage.waitForFunction(async () => !(await caches.keys()).includes('hexfield-shell-v52'));
+  await migrationPage.waitForFunction(async () => !(await caches.keys()).includes('hexfield-shell-v53'));
   const migratedCaches = await migrationPage.evaluate(() => caches.keys());
-  assert.equal(migratedCaches.includes('hexfield-shell-v52'), false);
-  assert.equal(migratedCaches.includes('hexfield-shell-v53'), true);
+  assert.equal(migratedCaches.includes('hexfield-shell-v53'), false);
+  assert.equal(migratedCaches.includes('hexfield-shell-v54'), true);
   assert.equal(migratedCaches.includes('unrelated-test-cache'), true);
   await migrationPage.locator('#vault-list').getByText(/Existing package/).waitFor();
   await migrationPage.locator('#protected-key-list').getByRole('option', { name: 'Existing key' }).waitFor({ state: 'attached' });

@@ -8,6 +8,8 @@ const encrypted = EventType.RoomMessageEncrypted;
 const message = EventType.RoomMessage;
 const membership = EventType.RoomMember;
 const reactionType = 'local.hexfield.reaction';
+const annotation = 'm.annotation';
+const reactionKey = '👍';
 const encryption = 'm.megolm.v1.aes-sha2';
 const protectedPackage = 'local.hexfield.protected_package';
 const retentionType = 'm.room.retention';
@@ -68,8 +70,9 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
 
   function participant(value, client) {
     const id = value.trim();
-    if (!/^@[a-z0-9._=+-]+:[a-z0-9.-]+$/.test(id) || !id.endsWith(':' + policy.matrixName) || id === own(client)) {
-      fail('Enter another local Matrix account ID.');
+    if (!/^@[a-z0-9._=+/\-]+:[a-z0-9.-]+(?::\d{1,5})?$/.test(id) ||
+        (!policy.federation && !id.endsWith(':' + policy.matrixName)) || id === own(client)) {
+      fail(policy.federation ? 'Enter another Matrix account ID.' : 'Enter another local Matrix account ID.');
     }
     return id;
   }
@@ -134,6 +137,20 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
       throw error;
     } finally {
       sending.delete(id);
+    }
+  }
+
+  async function react(client, current, id) {
+    const roomId = current.roomId;
+    if (sending.has(roomId)) fail('Wait for the current send to finish.');
+    sending.add(roomId);
+    try {
+      await requireEncryptedRoom(client, current);
+      await client.sendEvent(roomId, EventType.Reaction, {
+        'm.relates_to': { rel_type: annotation, event_id: id, key: reactionKey },
+      });
+    } finally {
+      sending.delete(roomId);
     }
   }
 
@@ -315,7 +332,9 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
     const reply = event.getRelation()?.['m.in_reply_to'] ?? event.getWireContent()['m.relates_to']?.['m.in_reply_to'];
     if (reply) row.append(element('div', 'Reply to ' + reply.event_id, 'muted'));
     row.append(element('p', content.body, 'message-body'));
-    if (reactions.has(id)) row.append(element('p', reactions.get(id).size + ' 👍', 'muted'));
+    for (const [key, senders] of reactions.get(id) ?? []) {
+      row.append(element('p', senders.size + ' ' + key, 'muted'));
+    }
     const actions = element('div', undefined, 'actions');
     if (content.file && wireEncrypted) actions.append(button('Download encrypted attachment', () => receiveAttachment(client, content)));
     const shared = content[protectedPackage];
@@ -335,7 +354,7 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
         byId('compose-context').textContent = 'Replying to a message from ' + event.getSender();
         byId('cancel-compose').hidden = false;
         field(byId('compose'), 'body').focus();
-      }), button('React 👍', () => send(client, current, { msgtype: reactionType, body: '👍', 'local.hexfield.target': id })),
+      }), button('React 👍', () => react(client, current, id)),
       button('Hide on this device', () => {
         const next = new Set(hiddenEvents).add(id);
         local.hide(client, current.roomId, next);
@@ -380,13 +399,20 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
       if (current?.getMyMembership() !== 'join') return;
       const events = current.getLiveTimeline().getEvents();
       const reactions = new Map();
+      const ignored = new Set(client.getIgnoredUsers());
       for (const event of events) {
+        if (event.isRedacted() || event.isDecryptionFailure() || ignored.has(event.getSender()) ||
+            (event.status && event.status !== EventStatus.SENT)) continue;
         const content = event.getContent();
-        if (event.getWireType() !== encrypted || content.msgtype !== reactionType ||
-            typeof content['local.hexfield.target'] !== 'string' || client.getIgnoredUsers().includes(event.getSender())) continue;
-        const target = content['local.hexfield.target'];
-        if (!reactions.has(target)) reactions.set(target, new Set());
-        reactions.get(target).add(event.getSender());
+        const relation = event.getType() === EventType.Reaction ? event.getRelation() :
+          event.getWireType() === encrypted && content.msgtype === reactionType ?
+            { rel_type: annotation, event_id: content['local.hexfield.target'], key: reactionKey } : null;
+        if (relation?.rel_type !== annotation || typeof relation.event_id !== 'string' ||
+            typeof relation.key !== 'string' || !relation.key || relation.key.length > 64) continue;
+        if (!reactions.has(relation.event_id)) reactions.set(relation.event_id, new Map());
+        const keys = reactions.get(relation.event_id);
+        if (!keys.has(relation.key)) keys.set(relation.key, new Set());
+        keys.get(relation.key).add(event.getSender());
       }
       const timeline = byId('timeline');
       const focus = document.activeElement;
@@ -410,7 +436,7 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
     const direct = field(form, 'type').value === 'direct';
     const rawMembers = field(form, 'members').value.split(/[\s,]+/).filter(Boolean);
     const invite = [...new Set(rawMembers.map(value => participant(value, client)))];
-    if (direct && invite.length !== 1) fail('A direct conversation requires one local Matrix ID.');
+    if (direct && invite.length !== 1) fail('A direct conversation requires one Matrix ID.');
     if (invite.length >= policy.maxParticipants) fail('Participant limit exceeded.');
     const name = field(form, 'name').value.trim();
     if (!direct && !name) fail('Enter a group name. Members and the server can see it.');
@@ -420,7 +446,7 @@ export function setupMessenger(getClient, policy, preferences, verify, notice) {
       is_direct: direct,
       name: direct ? undefined : name,
       invite,
-      creation_content: { 'm.federate': false, 'local.hexfield.direct': direct },
+      creation_content: { 'm.federate': Boolean(policy.federation), 'local.hexfield.direct': direct },
       initial_state: [
         { type: EventType.RoomEncryption, state_key: '', content: { algorithm: encryption } },
         { type: EventType.RoomHistoryVisibility, state_key: '', content: { history_visibility: 'joined' } },

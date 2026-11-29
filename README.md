@@ -38,7 +38,7 @@ npm run test:browser
 
 GitHub Actions runs `npm run verify` on Ubuntu and the Playwright suite in Microsoft Edge on Windows with the browser sandbox enabled. Successful browser runs publish the showcase screenshots as a workflow artifact.
 
-Run `npm run build` to generate `dist/` for a static host. Serve that directory at the root of a dedicated origin so the page URLs, assets, and service worker resolve correctly. Use HTTPS for hosted builds to enable Web Crypto and offline caching. The local loopback URL already provides a secure browser context.
+Run `npm run build` to generate `dist/` for a static host. Set `HEXFIELD_BASE_PATH=/simple-operations-aes/` for a project path or leave it at `/` for an origin root. Use HTTPS for hosted Web Crypto and offline caching. The local loopback URL already provides a secure browser context. See the [GitHub Pages and native backend guide](docs/PRODUCTION_DEPLOYMENT.md).
 
 ## Project layout
 
@@ -62,3 +62,5 @@ The Lab and Playground reveal intermediate AES values. Use public examples in th
 ## Connected pilot
 
 The local P2 workspace includes Matrix messaging, Cloud Vault, and Secure Links. After installing the native Synapse dependency, `npm run start:connected` starts the workshop, gateway, and homeserver. See the [connected pilot setup](pilot/README.md) and [release acceptance record](docs/releases/p2-pilot.md).
+
+The native production configuration uses independent PostgreSQL databases, systemd, a persistent Synapse media directory and Caddy. See the [production deployment](docs/PRODUCTION_DEPLOYMENT.md), [database migration](docs/DATABASE_MIGRATION.md), and [release acceptance](docs/RELEASE_ACCEPTANCE.md) records.

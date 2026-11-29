@@ -1,5 +1,5 @@
 import { binaryExercise, generatedExercise } from './exercises.js';
-import { initializeNavigation, navigateTo, pageLink } from './navigation.js';
+import { appBasePath, initializeNavigation, navigateTo, pageLink } from './navigation.js';
 import { setupWorkshopBridge, workshopValue } from './workshop-sync.js';
 import {parseAsciiBlock, parseBlock, serialize, stateMatrix, encryptBlock, decryptBlock, shiftRows, SBOX, MUL2, MUL3, hammingDistance} from './aes.js';
 const $ = id => document.getElementById(id);
@@ -39,6 +39,10 @@ function applyTheme() {
   themeControl.title = label;
 }
 applyTheme();
+function workshopTheme(value) {
+  theme = value === 'light' ? 'light' : 'dark';
+  applyTheme();
+}
 themeControl.addEventListener('click', () => {
   theme = theme === 'dark' ? 'light' : 'dark';
   applyTheme();
@@ -1123,15 +1127,15 @@ const lessons=[
  {title:'AES decryption',body:'AES decryption reverses each operation in reverse order. Start with K10 and finish with K0. The inverse S-box restores the original byte, and the inverse row operation rotates right.',example:'The first inverse step XORs ciphertext with K10. InvShiftRows and InvSubBytes then reverse round 10.',question:'Which operation first reverses the standard AES-128 ciphertext?',choices:['XOR with K10','InvMixColumns','XOR with K0'],answer:0,explanation:'The last forward operation is AddRoundKey with K10. XORing with K10 again undoes it.'}
 ];
 const lessonDetails = [
-  ['A hexadecimal digit represents four bits. Two digits represent one byte.', 'Plaintext is the input block; ciphertext is the resulting encrypted block. AES-128 uses one shared 16-byte key for encryption and decryption. The Lab handles one block without padding.'],
-  ['Byte index i maps to row i mod 4 and column floor(i / 4). For 000102…0F, the first matrix row is 00 04 08 0C.', 'XOR is 0 for equal bits and 1 for different bits: 00 → 0, 01 → 1, 10 → 1, 11 → 0.', 'AES field addition is XOR. In GF(2^8), xtime multiplies a byte by 02; if its high bit is set, reduce using polynomial 0x11B.'],
-  ['XOR compares corresponding bits. Equal bits produce 0 and different bits produce 1.', 'XOR is reversible: applying the same key byte again restores the original byte.', 'AES treats bytes as elements of GF(2^8). Field addition is XOR; xtime multiplies by 02, reducing by the polynomial 0x11B when the high bit is set.'],
-  ['The high nibble of a byte selects the S-box row, and the low nibble selects its column.', 'The same nonlinear substitution table applies independently to all state bytes. The inverse S-box reverses that mapping during decryption.'],
-  ['Rows 0, 1, 2 and 3 rotate left by 0, 1, 2 and 3 positions respectively.', 'ShiftRows changes positions without changing any byte values.'],
-  ['Each output column combines four input bytes using coefficients 01, 02 and 03 in GF(2^8). The coefficient rows are 02 03 01 01; 01 02 03 01; 01 01 02 03; and 03 01 01 02.', 'Multiplication by 02 shifts left and reduces by the AES polynomial 0x11B when necessary. Multiplication by 03 is the 02 product XOR the original byte.'],
-  ['Each new word combines the word four positions earlier with the previous word.', 'Every fourth word first rotates and substitutes the previous word, then XORs the appropriate round constant.'],
-  ['Initial AddRoundKey uses K0. Rounds 1–9 apply SubBytes, ShiftRows, MixColumns and AddRoundKey.', 'Round 10 uses K10 and omits MixColumns. The result is a single ciphertext block.'],
-  ['Decryption begins by undoing the final AddRoundKey, then reverses the row shift and substitution.', 'The inverse block operation is separate from AES-GCM authentication. A receiver must verify the tag before releasing decrypted content.'],
+  ['A hexadecimal digit represents four bits. The byte 3F combines 0011 and 1111 to give 00111111.', 'Plaintext is the input block. Ciphertext is the encrypted output. The Lab handles one 16-byte block without padding, using the same separate 16-byte key for encryption and decryption.'],
+  ['For byte index i, divide i by 4. The quotient is the column and the remainder is the row. Index 13 lands in row 1, column 3.', 'XOR gives 0 for equal bits and 1 for different bits.', 'In the AES field, doubling 0x80 yields 0x100 before reduction. XOR with the AES polynomial 0x11B reduces that value to 0x1B.'],
+  ['Combine bytes at the same row and column. In the reference input, state byte 11 and key byte 01 produce 10.', 'XOR the result 10 with the same key byte 01 to restore 11. XOR checks each pair of bits independently.'],
+  ['Split a byte into two hex digits. For 53, row 5 and column 3 of the S-box give ED.', 'The inverse S-box takes ED back to 53. Both substitutions leave the byte position unchanged.'],
+  ['Rows 0, 1, 2 and 3 rotate left by 0, 1, 2 and 3 positions respectively.', 'In row 2, [a,b,c,d] becomes [c,d,a,b]. Follow the byte a as it wraps from the first position to the third.'],
+  ['The first output byte uses coefficients 02, 03, 01 and 01 on the four input bytes in order. The other rows use 01 02 03 01, 01 01 02 03 and 03 01 01 02.', 'Compute a 03 product by XORing the 02 product with the original byte. For 80, that is 1B XOR 80 = 9B. XOR all four products to get one output byte.'],
+  ['At w4, transform w3 with RotWord, SubWord and Rcon, then XOR with w0. At w5, XOR w4 with w1 directly.', 'Four consecutive words form one round key. K1 contains w4 through w7.'],
+  ['Initial AddRoundKey uses K0. Rounds 1–9 apply SubBytes, ShiftRows, MixColumns and AddRoundKey.', 'Round 10 uses K10 after SubBytes and ShiftRows. Start from the result of round 9 and skip MixColumns. The last key addition produces the ciphertext.'],
+  ['Reverse the last operation first. XOR the ciphertext with K10, rotate the rows right, then apply the inverse S-box.', 'The inverse block operation recovers the input to the block cipher. AES-GCM separately verifies the authentication tag before releasing data.'],
 ];
 const lessonMisconceptions = [
   'A 128-bit block is 16 bytes, not 128 bytes; the key is a separate input.',
@@ -1171,6 +1175,7 @@ function assignWorkshopProgress(value) {
   lastChallengeMisses = value.lastChallengeMisses;
 }
 setupWorkshopBridge($('connect-workshop-sync'), {
+  preferences: { key: 'hexfield-appearance', apply: workshopTheme },
   experiment: {
     key: recipeKey,
     apply(value) {
@@ -1246,6 +1251,7 @@ function resetLearningProgress() {
 }
 window.addEventListener('storage', event => {
   if (event.storageArea !== localStorage) return;
+  if (event.key === 'hexfield-appearance' || event.key === null) workshopTheme(event.newValue);
   if (event.key === recipeKey || event.key === null) {
     try {
       recipes = workshopValue('experiment', JSON.parse(event.newValue ?? 'null')) ?? [];
@@ -2056,7 +2062,7 @@ $('quiz').addEventListener('submit', event => {
 });
 renderLesson();
 let offlineRegistrationFailed = false;
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {
+if ('serviceWorker' in navigator) navigator.serviceWorker.register(appBasePath + 'sw.js').catch(() => {
   offlineRegistrationFailed = true;
   showConnectivity();
 });
@@ -2088,9 +2094,10 @@ async function showConnectivity() {
   try {
     // Keep this cache name and shell list aligned with the service worker.
     const names = await caches.keys();
-    if (!names.includes('hexfield-shell-v53')) throw new Error('Shell cache missing');
-    const cache = await caches.open('hexfield-shell-v53');
-    const required = ['/', '/index.html', '/style.css', '/src/app.js', '/src/navigation.js', '/src/exercises.js', '/src/aes.js', '/src/aesx-draft.js', '/src/protect-preview.js'];
+    const cacheName = 'hexfield-shell-v54' + (appBasePath === '/' ? '' : ':' + appBasePath);
+    if (!names.includes(cacheName)) throw new Error('Shell cache missing');
+    const cache = await caches.open(cacheName);
+    const required = ['', 'index.html', 'style.css', 'src/app.js', 'src/navigation.js', 'src/exercises.js', 'src/aes.js', 'src/aesx-draft.js', 'src/protect-preview.js'].map(path => appBasePath + path);
     const cached = await Promise.all(required.map(path => cache.match(new URL(path, location.origin).href)));
     if (run !== connectivityCheck) return;
     output.textContent = `${connection}. ${cached.every(Boolean) ? 'Offline app available.' : 'Offline app not ready; cached resources are missing.'} Sync is not configured.`;

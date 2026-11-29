@@ -13,10 +13,12 @@ export function setupPush(policy, getClient) {
     if (reply.status !== 204) return reply.json();
   }
   async function disable(client) {
-    await call(client, 'DELETE');
-    const registration = await navigator.serviceWorker.getRegistration('/');
-    const subscription = await registration?.pushManager.getSubscription();
-    await subscription?.unsubscribe();
+    try { await call(client, 'DELETE'); }
+    finally {
+      const registration = await navigator.serviceWorker.getRegistration('/');
+      const subscription = await registration?.pushManager.getSubscription();
+      await subscription?.unsubscribe();
+    }
   }
   click('push-enable', async () => {
     const client = getClient();

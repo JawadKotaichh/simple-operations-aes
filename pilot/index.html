@@ -27,8 +27,18 @@
       <label>Device name <input name="device" value="HEXFIELD browser" required maxlength="60"></label>
       <button>Sign in and enroll this browser</button>
     </form>
+    <details id="registration" hidden>
+      <summary>Create an account</summary>
+      <form id="register">
+        <label>Username <input name="username" autocomplete="username" required minlength="3" maxlength="48" pattern="[a-z0-9][a-z0-9._=\-]{2,47}"></label>
+        <label>Password <input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+        <label>Confirm password <input name="confirmation" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+        <label>Invitation code <input name="invitation" autocomplete="off" maxlength="64"></label>
+        <button>Create account</button>
+      </form>
+    </details>
     <p id="passkey-signin" hidden><a id="passkey-link" href="/">Sign in with your passkey provider</a>. Use your provider’s account recovery if you lose your sign-in method.</p>
-    <p>Use a provisioned pilot account. A new browser needs approval from a trusted device or a recovery key to restore access.</p>
+    <p>A new browser needs approval from a trusted device or a recovery key to restore access.</p>
     <button id="protect-share-transfer" type="button" hidden>Move staged package to the signed-in tab</button>
   </section>
   <div id="workspace" hidden>
@@ -93,14 +103,18 @@
       <h2 id="vault-heading" tabindex="-1">Cloud Vault</h2>
       <details id="workshop-sync-panel">
         <summary>Automatic Workshop sync</summary>
-        <p>Open this page from Help in the offline workshop. Enable individual categories in Account and privacy, then unlock sync with the same passphrase on each device.</p>
+        <p>Enable the categories you want in Account and privacy, then unlock sync with the same passphrase on each device.</p>
         <form id="workshop-unlock">
           <label>Workshop sync passphrase <input name="secret" type="password" minlength="12" maxlength="1024" autocomplete="off" required></label>
           <button>Unlock Workshop sync</button>
         </form>
         <p id="workshop-connection" role="status"></p>
-        <button id="workshop-lock" type="button" hidden>Stop Workshop sync</button>
+        <button id="workshop-lock" type="button" hidden>Pause and lock Workshop sync</button>
         <ul id="workshop-states"></ul>
+        <details id="workshop-inline" hidden>
+          <summary>Open Workshop in this tab</summary>
+          <iframe class="workshop-frame" title="HEXFIELD Workshop" loading="lazy"></iframe>
+        </details>
       </details>
       <p>Choose the categories you want to upload from this browser. Import exported workshop files individually. To open a record on a new device, keep its AESX secret.</p>
       <form id="vault-upload">
@@ -138,8 +152,18 @@
         <button id="verify-device" type="button">Request device verification</button>
         <button id="restore-local-backup" type="button">Restore backup shared by trusted device</button>
         <button id="logout" type="button">Sign out and revoke this session</button>
+        <button id="logout-provider" type="button" hidden>Sign out of Matrix and the identity provider</button>
       </div>
       <ul id="devices"></ul>
+      <details>
+        <summary>Change the Matrix password</summary>
+        <form id="change-password">
+          <label>Current password <input type="password" name="current" autocomplete="current-password" required maxlength="1024"></label>
+          <label>New password <input type="password" name="next" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+          <label>Confirm new password <input type="password" name="confirmation" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+          <button>Change password and revoke other sessions</button>
+        </form>
+      </details>
       <form id="revoke-others">
         <label>Account password <input type="password" name="password" autocomplete="current-password"></label>
         <button>Revoke all other sessions</button>
@@ -174,6 +198,7 @@
         <label><input type="checkbox" data-sync="package"> Enable upload of AESX packages</label>
         <label><input type="checkbox" data-sync="experiment"> Enable upload of experiment exports</label>
         <label><input type="checkbox" data-sync="progress"> Enable upload of lesson progress exports</label>
+        <label><input type="checkbox" data-sync="preferences"> Sync the Workshop appearance setting</label>
       </fieldset>
       <h3>Activity</h3>
       <div id="push-preferences" hidden>

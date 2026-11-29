@@ -1,0 +1,9 @@
+[Unit]
+Description=Encrypted HEXFIELD backup
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/hexfield/backup.env
+ExecStart=/bin/bash /opt/hexfield/current/scripts/deploy/backup.sh
+UMask=0077
+TimeoutStartSec=30min

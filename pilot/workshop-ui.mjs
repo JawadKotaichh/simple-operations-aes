@@ -1,15 +1,16 @@
 import { buildPackage, openPackage } from '../src/aesx-draft.js';
-import { WORKSHOP_ORIGIN, WORKSHOP_CHANNEL, WORKSHOP_CATEGORIES, workshopValue } from '../src/workshop-sync.js';
+import { WORKSHOP_CHANNEL, WORKSHOP_CATEGORIES, WORKSHOP_KEYS, workshopValue } from '../src/workshop-sync.js';
 import { api } from './storage-ui.mjs';
 import { byId, button, click, element, fail, field, submit } from './ui.mjs';
 
-const names = { progress: 'Academy progress', experiment: 'Public Playground recipes' };
+const names = { progress: 'Academy progress', experiment: 'Public Playground recipes', preferences: 'Workshop appearance' };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const version = record => record ? record.id + ':' + record.revision : null;
 
-export function setupWorkshopSync(getClient, preferences, notice) {
+export function setupWorkshopSync(getClient, preferences, notice, policy) {
+  const workshopOrigin = new URL(policy.workshopOrigin, location.origin).origin;
   const requests = new Map();
   const rows = Object.fromEntries(WORKSHOP_CATEGORIES.map(kind => [kind, element('li', names[kind] + ' · Local only')]));
   byId('workshop-states').append(...Object.values(rows));
@@ -17,12 +18,23 @@ export function setupWorkshopSync(getClient, preferences, notice) {
   let timer;
 
   window.addEventListener('message', event => {
-    if (event.origin !== WORKSHOP_ORIGIN || event.source !== window.opener || event.data?.channel !== WORKSHOP_CHANNEL) return;
+    if (event.origin !== workshopOrigin || event.source !== window.opener || event.data?.channel !== WORKSHOP_CHANNEL) return;
     const receive = requests.get(event.data.nonce);
     if (receive) receive(event.data);
   });
 
-  function bridge(kind, action, value, expected) {
+  async function bridge(context, kind, action, value, expected) {
+    if (!context.external) {
+      const key = WORKSHOP_KEYS[kind];
+      const raw = localStorage.getItem(key);
+      const current = workshopValue(kind, kind === 'preferences' ? raw : JSON.parse(raw));
+      if (action === 'write') {
+        if (JSON.stringify(current) !== expected) fail('Workshop data changed while syncing.');
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, kind === 'preferences' ? value : JSON.stringify(value));
+      }
+      return current;
+    }
     const workshop = window.opener;
     if (!workshop || workshop.closed) fail('Reopen the connected workspace from the offline workshop.');
     return new Promise((resolve, reject) => {
@@ -39,7 +51,7 @@ export function setupWorkshopSync(getClient, preferences, notice) {
           try { resolve(workshopValue(kind, reply.value)); } catch (error) { reject(error); }
         }
       });
-      workshop.postMessage({ channel: WORKSHOP_CHANNEL, nonce, kind, action, value, expected }, WORKSHOP_ORIGIN);
+      workshop.postMessage({ channel: WORKSHOP_CHANNEL, nonce, kind, action, value, expected }, workshopOrigin);
     });
   }
 
@@ -85,7 +97,7 @@ export function setupWorkshopSync(getClient, preferences, notice) {
       if (state.busy) return;
       state.busy = true;
       try {
-        const local = await bridge(kind, 'read');
+        const local = await bridge(context, kind, 'read');
         const latest = await authorized(context, 'workshop/' + kind);
         check(context, kind);
         if (version(latest) !== version(record)) {
@@ -102,15 +114,17 @@ export function setupWorkshopSync(getClient, preferences, notice) {
     });
     async function useCloud(local) {
       check(context, kind);
-      await bridge(kind, 'write', remote, JSON.stringify(local));
+      await bridge(context, kind, 'write', remote, JSON.stringify(local));
       synced(state, remote, record);
     }
-    row.append(' ', decorate('Keep both', async local => {
+    const keepBoth = decorate('Keep both', async local => {
       const payload = await encode(kind, local, context.secret);
       check(context, kind);
       await authorized(context, 'vault?kind=' + kind, { method: 'POST', body: payload });
       await useCloud(local);
-    }), decorate('Use this device', async local => {
+    });
+    if (kind !== 'preferences') row.append(' ', keepBoth);
+    row.append(' ', decorate('Use this device', async local => {
       const saved = await save(context, kind, local, record);
       synced(state, local, saved);
     }), decorate('Use cloud', useCloud));
@@ -128,7 +142,7 @@ export function setupWorkshopSync(getClient, preferences, notice) {
     if (state.conflict) return;
     state.busy = true;
     try {
-      const local = await bridge(kind, 'read');
+      const local = await bridge(context, kind, 'read');
       check(context, kind);
       const record = await authorized(context, 'workshop/' + kind);
       check(context, kind);
@@ -144,7 +158,7 @@ export function setupWorkshopSync(getClient, preferences, notice) {
         if (same(local, remote)) synced(state, local, record);
         else if (!record && !base) synced(state, local, await save(context, kind, local, null));
         else if (record && (base ? same(local, base.value) : local === null)) {
-          await bridge(kind, 'write', remote, JSON.stringify(local));
+          await bridge(context, kind, 'write', remote, JSON.stringify(local));
           synced(state, remote, record);
         } else {
           conflict(context, kind, state, record, remote);
@@ -165,7 +179,7 @@ export function setupWorkshopSync(getClient, preferences, notice) {
   function refresh() {
     const context = active;
     if (!context) return;
-    if (!window.opener || window.opener.closed) {
+    if (context.external && (!window.opener || window.opener.closed)) {
       stop();
       byId('workshop-connection').textContent = 'Workshop closed. Unlock sync again from the offline workshop.';
       return;
@@ -183,18 +197,26 @@ export function setupWorkshopSync(getClient, preferences, notice) {
   }
 
   submit('workshop-unlock', form => {
-    if (!window.opener || new URL(location.href).hash !== '#workshop') fail('Open the connected workspace from the offline workshop.');
+    const external = Boolean(window.opener && location.hash === '#workshop');
+    if (!external && !policy.embeddedWorkshop) fail('Open the connected workspace from the offline workshop.');
     if (!WORKSHOP_CATEGORIES.some(kind => preferences().sync[kind])) fail('Enable a Workshop category in Account and privacy.');
     const secret = field(form, 'secret').value;
     if (secret.length < 12) fail('Use a passphrase of at least 12 characters.');
     stop();
-    active = { client: getClient(), secret, states: Object.fromEntries(WORKSHOP_CATEGORIES.map(kind => [kind, {}])) };
+    active = { client: getClient(), secret, external, states: Object.fromEntries(WORKSHOP_CATEGORIES.map(kind => [kind, {}])) };
     timer = setInterval(refresh, 5000);
-    byId('workshop-connection').textContent = 'Unlocked for this tab. Keep both workshop tabs open to sync changes.';
+    byId('workshop-connection').textContent = external ?
+      'Sync is unlocked for the linked workshop tab.' : 'Sync is unlocked for this workspace. Open the workshop below to make changes.';
     byId('workshop-lock').hidden = false;
     refresh();
   });
   click('workshop-lock', stop);
+  const embedded = byId('workshop-inline');
+  embedded.hidden = !policy.embeddedWorkshop;
+  embedded.addEventListener('toggle', () => {
+    const frame = embedded.querySelector('iframe');
+    if (embedded.open && !frame.hasAttribute('src')) frame.src = '/workshop/';
+  });
   window.addEventListener('online', refresh);
   return { stop, refresh };
 }

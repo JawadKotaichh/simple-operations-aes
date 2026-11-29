@@ -36,6 +36,14 @@ export async function loadVapid(path) {
 
 export function createPushService({ store, upstream, keys, subject, callbackRoot, synapseAddress, deliver = sendNotification }) {
   const seen = new Map();
+  const changes = new Map();
+  async function change(owner, device, operation) {
+    const key = JSON.stringify([owner, device]);
+    const current = (changes.get(key) ?? Promise.resolve()).catch(() => {}).then(operation);
+    changes.set(key, current);
+    try { return await current; }
+    finally { if (changes.get(key) === current) changes.delete(key); }
+  }
   async function setPusher(authorization, payload) {
     const response = await fetch(new URL('/_matrix/client/v3/pushers/set', upstream), {
       method: 'POST', headers: { Authorization: authorization, 'Content-Type': 'application/json' },
@@ -46,28 +54,32 @@ export function createPushService({ store, upstream, keys, subject, callbackRoot
 
   return {
     publicKey: keys.publicKey,
-    enabled(owner, device) { return Boolean(store.pushForDevice(owner, device)); },
-    async enable(owner, device, authorization, input) {
-      const subscription = validateSubscription(input);
-      const previous = store.pushForDevice(owner, device);
-      const id = previous?.id ?? randomBytes(32).toString('base64url');
-      store.savePush(owner, device, id, JSON.stringify(subscription));
-      try {
-        await setPusher(authorization, {
-          kind: 'http', pushkey: id, app_display_name: 'HEXFIELD', device_display_name: 'HEXFIELD browser',
-          lang: 'en', append: false, data: { url: callbackRoot + id, format: 'event_id_only' },
-        });
-      } catch (error) {
-        if (previous) store.savePush(owner, device, id, previous.subscription);
-        else store.removePush(id);
-        throw error;
-      }
+    async enabled(owner, device) { return Boolean(await store.pushForDevice(owner, device)); },
+    enable(owner, device, authorization, input) {
+      return change(owner, device, async () => {
+        const subscription = validateSubscription(input);
+        const previous = await store.pushForDevice(owner, device);
+        const id = previous?.id ?? randomBytes(32).toString('base64url');
+        await store.savePush(owner, device, id, JSON.stringify(subscription));
+        try {
+          await setPusher(authorization, {
+            kind: 'http', pushkey: id, app_display_name: 'HEXFIELD', device_display_name: 'HEXFIELD browser',
+            lang: 'en', append: false, data: { url: callbackRoot + id, format: 'event_id_only' },
+          });
+        } catch (error) {
+          if (previous) await store.savePush(owner, device, id, previous.subscription);
+          else await store.removePush(id);
+          throw error;
+        }
+      });
     },
-    async disable(owner, device, authorization) {
-      const current = store.pushForDevice(owner, device);
-      if (!current) return;
-      store.removePush(current.id);
-      await setPusher(authorization, { kind: null, pushkey: current.id });
+    disable(owner, device, authorization) {
+      return change(owner, device, async () => {
+        const current = await store.pushForDevice(owner, device);
+        if (!current) return;
+        await store.removePush(current.id);
+        await setPusher(authorization, { kind: null, pushkey: current.id });
+      });
     },
     accepts(address) {
       return address === synapseAddress || address === '::ffff:' + synapseAddress;
@@ -78,7 +90,7 @@ export function createPushService({ store, upstream, keys, subject, callbackRoot
           !notice.devices.some(device => device?.app_id === application && device.pushkey === id)) {
         throw new RequestError(400, 'Invalid Matrix notification.');
       }
-      const current = store.pushById(id);
+      const current = await store.pushById(id);
       if (!current) return { rejected: [id] };
       if (typeof notice.event_id !== 'string' || !notice.event_id || notice.event_id.length > 255) return { rejected: [] };
       const dedupe = id + ':' + notice.event_id;
@@ -95,8 +107,7 @@ export function createPushService({ store, upstream, keys, subject, callbackRoot
       } catch (error) {
         seen.delete(dedupe);
         if ([404, 410].includes(error.statusCode)) {
-          store.removePush(id);
-          return { rejected: [id] };
+          return { rejected: await store.removePush(id, current.subscription) ? [id] : [] };
         }
         throw new RequestError(502, 'Push service unavailable.');
       }

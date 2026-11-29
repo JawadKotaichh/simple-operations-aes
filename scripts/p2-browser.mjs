@@ -228,7 +228,11 @@ try {
   await timelineRow(bob, lifecycle).getByRole('button', { name: 'Reply', exact: true }).click();
   await send(bob, marker + ' reply');
   await timelineRow(alice, marker + ' reply').getByText(/Reply to/).waitFor();
+  const annotation = bob.waitForRequest(request => request.method() === 'PUT' && new URL(request.url()).pathname.includes('/send/m.reaction/'));
   await timelineRow(bob, lifecycle).getByRole('button', { name: 'React 👍' }).click();
+  assert.deepEqual((await annotation).postDataJSON()['m.relates_to'], {
+    rel_type: 'm.annotation', key: '👍', event_id: await timelineRow(bob, lifecycle).getAttribute('data-event-id'),
+  });
   await timelineRow(alice, lifecycle).getByText('1 👍', { exact: true }).waitFor();
   await timelineRow(alice, lifecycle).getByRole('button', { name: 'Edit' }).click();
   const edited = marker + ' edited';
@@ -345,11 +349,23 @@ try {
     await form(alice, 'rooms').getByRole('button').filter({ hasNotText: 'Synthetic test group' }).click();
     await send(alice, marker + ' Element peer');
     await peer.getByText(marker + ' Element peer', { exact: true }).waitFor({ timeout: 30_000 });
+    const sentRow = timelineRow(alice, marker + ' Element peer');
+    const eventId = await sentRow.getAttribute('data-event-id');
+    const outbound = alice.waitForRequest(request => request.method() === 'PUT' && new URL(request.url()).pathname.includes('/send/m.reaction/'));
+    await sentRow.getByRole('button', { name: 'React 👍' }).click();
+    assert.equal((await outbound).postDataJSON()['m.relates_to'].event_id, eventId);
+    const peerTile = peer.getByText(marker + ' Element peer', { exact: true }).locator('xpath=ancestor::*[contains(@class,"mx_EventTile ") or contains(@class,"mx_EventTile--")][1]');
+    const peerReaction = peerTile.locator('.mx_ReactionsRow button').filter({ hasText: '1' }).first();
+    await peerReaction.waitFor({ timeout: 30_000 });
+    const interoperable = peer.waitForRequest(request => request.method() === 'PUT' && new URL(request.url()).pathname.includes('/send/m.reaction/'));
+    await peerReaction.click();
+    assert.equal((await interoperable).postDataJSON()['m.relates_to'].event_id, eventId);
+    await sentRow.getByText('2 👍', { exact: true }).waitFor({ timeout: 30_000 });
     const editor = peer.locator('[contenteditable=true]').first();
     await editor.fill(marker + ' Element reply');
     await editor.press('Enter');
     await form(alice, 'timeline').getByText(marker + ' Element reply', { exact: true }).waitFor({ timeout: 30_000 });
-    console.log('Passed encrypted messaging in both directions with Element Web.');
+    console.log('Passed encrypted messaging and standard reactions in both directions with Element Web.');
   }
 
   phase = 'revoke the recovered session';

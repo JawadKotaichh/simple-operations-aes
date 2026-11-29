@@ -19,6 +19,13 @@ jobs:
       - run: npm ci --prefix pilot
       - run: npm --prefix pilot run build
       - run: npm --prefix pilot test
+      - run: npm audit --audit-level=high && npm --prefix pilot audit --audit-level=high
+      - name: Validate native deployment scripts and restore PostgreSQL backup
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y age postgresql
+          for script in scripts/deploy/*.sh; do bash -n "$script"; done
+          bash scripts/deploy/test-gateway-restore.sh
 
   connected:
     runs-on: ubuntu-latest
@@ -46,6 +53,8 @@ jobs:
           PILOT_TEST_ALICE_PASSWORD: synthetic-acceptance-alice
           PILOT_TEST_BOB: acceptance-bob
           PILOT_TEST_BOB_PASSWORD: synthetic-acceptance-bob
+          PILOT_TEST_ADMIN: acceptance-admin
+          PILOT_TEST_ADMIN_PASSWORD: synthetic-acceptance-admin
         run: |
           stack=
           stop_stack() {
@@ -68,8 +77,8 @@ jobs:
           }
           start_stack
           register=pilot/.venv/bin/register_new_matrix_user
-          "$register" -c "$PILOT_DATA/synapse/homeserver.yaml" --no-admin -u "$PILOT_TEST_ALICE" -p "$PILOT_TEST_ALICE_PASSWORD" http://127.0.0.1:8008
-          "$register" -c "$PILOT_DATA/synapse/homeserver.yaml" --no-admin -u "$PILOT_TEST_BOB" -p "$PILOT_TEST_BOB_PASSWORD" http://127.0.0.1:8008
+          "$register" -c "$PILOT_DATA/synapse/homeserver.yaml" --admin -u "$PILOT_TEST_ADMIN" -p "$PILOT_TEST_ADMIN_PASSWORD" http://127.0.0.1:8008
+          node scripts/p2-registration.mjs
           node scripts/p2-browser.mjs
           "$register" -c "$PILOT_DATA/synapse/homeserver.yaml" --no-admin -u acceptance-sync -p synthetic-acceptance-sync http://127.0.0.1:8008
           PILOT_TEST_ALICE=acceptance-sync PILOT_TEST_ALICE_PASSWORD=synthetic-acceptance-sync node scripts/p2-workshop.mjs
@@ -116,3 +125,42 @@ jobs:
         with:
           name: showcase-screenshots
           path: docs/releases/screenshots
+
+  connected-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y age caddy libpq-dev postgresql python3-dev python3-venv
+          npm ci
+          npm ci --prefix pilot
+          npm --prefix pilot run build
+          python3 -m venv pilot/.venv
+          pilot/.venv/bin/python -m pip install 'matrix-synapse[oidc,postgres]==1.166.0'
+          npx playwright install --with-deps chromium
+          HEXFIELD_HOST=hexfield.example.invalid caddy validate --config deploy/Caddyfile --adapter caddyfile
+      - name: Check PostgreSQL connected stack and restore encrypted backup
+        run: bash scripts/deploy/test-postgres-stack.sh
+        env:
+          HEXFIELD_TEST_LOG_DIR: ${{ runner.temp }}/hexfield-native-logs
+      - name: Verify private-room federation between two Synapse servers
+        run: bash scripts/deploy/test-federation.sh
+      - name: Audit the installed Python dependencies
+        run: |
+          pilot/.venv/bin/python -m pip freeze > "$RUNNER_TEMP/synapse-requirements.txt"
+          python3 -m venv "$RUNNER_TEMP/hexfield-audit"
+          "$RUNNER_TEMP/hexfield-audit/bin/pip" install pip-audit
+          "$RUNNER_TEMP/hexfield-audit/bin/pip-audit" --no-deps --requirement "$RUNNER_TEMP/synapse-requirements.txt"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-connected-test-logs
+          path: ${{ runner.temp }}/hexfield-native-logs

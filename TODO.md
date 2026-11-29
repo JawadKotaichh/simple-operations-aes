@@ -1,5 +1,11 @@
 # HEXFIELD implementation checklist
 
+See [release acceptance](docs/RELEASE_ACCEPTANCE.md) for the current engineering and external validation scope. Historical checkpoints follow below.
+
+- [ ] Record Android, iOS, assistive technology, constrained physical-device and novice usability evidence.
+- [ ] Validate external WebAuthn and push providers, second-homeserver federation, public DNS and certificates, and a production restoration drill.
+- [ ] Complete independent security review and measure representative production capacity.
+
 ## P0 — academic foundation
 - [x] AES-128 lookup tables, 11 round states, 44 words, matrix orientation and independent tests.
 - [x] Guest Showcase, keyboard and offline browser checks, release screenshots. See docs/releases/p0-readiness.md.
@@ -31,7 +37,7 @@
 
 Public deployment, purchases and production security claims remain separately gated by the user.
 
-Current phase: P1 local preview. The [release evidence](docs/releases/p1-preview.md) and [requirement audit](docs/releases/p1-requirement-audit.md) describe the verified scope and remaining acceptance.
+The [P1 preview evidence](docs/releases/p1-preview.md) and [requirement audit](docs/releases/p1-requirement-audit.md) describe earlier acceptance runs.
 
 ## Earlier milestones
 

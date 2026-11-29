@@ -1,0 +1,27 @@
+[Unit]
+Description=HEXFIELD Matrix Synapse
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=hexfield-synapse
+Group=hexfield-synapse
+SupplementaryGroups=hexfield-lifecycle
+WorkingDirectory=/opt/hexfield/current
+EnvironmentFile=/etc/hexfield/synapse.env
+Environment=PYTHONPATH=/opt/hexfield/current/pilot/synapse
+ExecStart=/opt/hexfield/synapse-venv/bin/python /opt/hexfield/current/pilot/synapse/launch.py
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=45s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/hexfield-synapse /var/lib/hexfield-lifecycle
+MemoryMax=2G
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target

@@ -1,8 +1,8 @@
 import { inspectPackage, MAX_PACKAGE_BYTES } from '../src/aesx-draft.js';
-import { PACKAGE_CHANNEL, WORKSHOP_ORIGIN } from '../src/workshop-sync.js';
+import { PACKAGE_CHANNEL } from '../src/workshop-sync.js';
 import { byId, click, fail, field, submit } from './ui.mjs';
 
-export function setupProtectShare(getClient, messenger, storage, showPage) {
+export function setupProtectShare(getClient, messenger, storage, showPage, workshopOrigin) {
   const mode = /^#protect-(link|recipient)$/.exec(location.hash)?.[1];
   const opener = window.opener;
   const tab = crypto.randomUUID();
@@ -67,7 +67,7 @@ export function setupProtectShare(getClient, messenger, storage, showPage) {
 
   if (mode && opener) {
     window.addEventListener('message', event => {
-      if (event.source !== opener || event.origin !== WORKSHOP_ORIGIN || event.data?.channel !== PACKAGE_CHANNEL ||
+      if (event.source !== opener || ![workshopOrigin, location.origin].includes(event.origin) || event.data?.channel !== PACKAGE_CHANNEL ||
           event.data.mode !== mode || staged || used) return;
       try {
         stage(event.data);
@@ -75,7 +75,9 @@ export function setupProtectShare(getClient, messenger, storage, showPage) {
         hint.textContent = error.message;
       }
     });
-    opener.postMessage({ channel: PACKAGE_CHANNEL, mode, action: 'ready' }, WORKSHOP_ORIGIN);
+    for (const origin of new Set([workshopOrigin, location.origin])) {
+      opener.postMessage({ channel: PACKAGE_CHANNEL, mode, action: 'ready' }, origin);
+    }
   }
 
   channel.addEventListener('message', ({ data }) => {

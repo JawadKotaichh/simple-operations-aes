@@ -8,9 +8,15 @@ const pages = new Map([
 ]);
 const aliases = new Map([['/index.html', '/'], ['/showcase', '/lab'], ['/explore', '/lab']]);
 export const appPagePaths = [...pages.keys(), ...aliases.keys()];
+export const appBasePath = new URL('../', import.meta.url).pathname;
+
+function hostedPath(path) {
+  return appBasePath + path.slice(1);
+}
 
 function pagePath(pathname) {
-  const path = pathname.replace(/\/index\.html$/, '').replace(/\/$/, '') || '/';
+  if (!pathname.startsWith(appBasePath)) return null;
+  const path = ('/' + pathname.slice(appBasePath.length)).replace(/\/index\.html$/, '').replace(/\/$/, '') || '/';
   return aliases.get(path) ?? path;
 }
 
@@ -25,7 +31,7 @@ function fragmentTarget(hash) {
 export function pageLink(id) {
   const path = document.getElementById(id)?.closest('[data-page]')?.dataset.page;
   if (!path) return '#' + id;
-  return pages.get(path).section === id ? path : path + '#' + id;
+  return hostedPath(path) + (pages.get(path).section === id ? '' : '#' + id);
 }
 
 let currentPage;
@@ -36,14 +42,14 @@ function showPage({ focus = false, focusTarget } = {}) {
   const page = pages.get(path);
   if (!page) return;
   if (pagePath(location.pathname) !== path) {
-    history.replaceState(history.state, '', path + location.search + location.hash);
+    history.replaceState(history.state, '', hostedPath(path) + location.search + location.hash);
   }
 
   for (const section of document.querySelectorAll('[data-page]')) {
     section.classList.toggle('active-page', section.dataset.page === path);
   }
   document.title = path === '/' ? 'HEXFIELD' : page.name + ' · HEXFIELD';
-  document.querySelector('.skip-link').href = path + '#' + page.section;
+  document.querySelector('.skip-link').href = hostedPath(path) + '#' + page.section;
   for (const nav of document.querySelectorAll('header nav, .mobile-nav')) {
     const links = Array.from(nav.querySelectorAll('a'));
     const selected = links.find(link => link.hash && link.hash === location.hash && pagePath(link.pathname) === path)
@@ -98,5 +104,5 @@ export function initializeNavigation(pageChanged) {
   });
   window.addEventListener('popstate', () => showPage({ focus: true }));
   window.addEventListener('hashchange', () => showPage({ focus: true }));
-  showPage({ focusTarget: location.pathname === '/explore' && !location.hash ? document.getElementById('round-label') : undefined });
+  showPage({ focusTarget: location.pathname.replace(/\/$/, '') === hostedPath('/explore') && !location.hash ? document.getElementById('round-label') : undefined });
 }

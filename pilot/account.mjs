@@ -266,6 +266,16 @@ export function setupAccount(getClient, recovery, storage, policy, onDelete) {
     download(JSON.stringify({ userId: client.getUserId(), ...data }, null, 2), 'hexfield-pilot-metadata.json');
     status('Account metadata exported.');
   });
+  submit('change-password', async form => {
+    const client = getClient();
+    const password = field(form, 'current').value;
+    const next = field(form, 'next').value;
+    if (next !== field(form, 'confirmation').value) fail('The new passwords must match.');
+    form.reset();
+    await authenticate(client, password, data => client.setPassword(data ?? {}, next, true));
+    status('Matrix password changed and other sessions revoked.');
+    await refresh();
+  });
   submit('delete-account', async form => {
     const client = getClient();
     const user = client.getUserId();
@@ -276,11 +286,13 @@ export function setupAccount(getClient, recovery, storage, policy, onDelete) {
     await authenticate(client, password, data => client.deactivateAccount(data, true));
     await onDelete(user);
   });
-  const peer = element('a', 'Open Element Web interoperability client');
-  peer.href = policy.elementOrigin;
-  peer.target = '_blank';
-  peer.rel = 'noopener noreferrer';
-  byId('element-peer').append(peer);
+  if (policy.elementOrigin) {
+    const peer = element('a', 'Open Element Web interoperability client');
+    peer.href = policy.elementOrigin;
+    peer.target = '_blank';
+    peer.rel = 'noopener noreferrer';
+    byId('element-peer').append(peer);
+  }
 
   return {
     refresh,
@@ -294,7 +306,7 @@ export function setupAccount(getClient, recovery, storage, policy, onDelete) {
       clearDisplayedKey();
       byId('revoke-device').hidden = true;
       for (const id of ['identity', 'backup', 'revoke-target', 'devices']) byId(id).replaceChildren();
-      for (const id of ['revoke-device', 'revoke-others', 'setup-recovery', 'restore-recovery', 'delete-account']) byId(id).reset();
+      for (const id of ['revoke-device', 'revoke-others', 'setup-recovery', 'restore-recovery', 'delete-account', 'change-password']) byId(id).reset();
     },
   };
 }
