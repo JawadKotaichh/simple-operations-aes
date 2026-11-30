@@ -9,7 +9,7 @@
 **MagicPath project:** AES Studio — Obsidian & White Interactive Product (existing project 474839218238132224)
 
 > **Product promise:** *Understand the cipher. Protect the message.*  
-> A coherent learning, experimentation, and practical-cryptography experience. AES Studio exposes the inner workings of AES-128 while maintaining honest boundaries around real-world encrypted files and messaging.
+> A coherent learning, experimentation, and practical-cryptography experience. AES Studio exposes the inner workings of AES-128 while maintaining honest boundaries around practical file encryption.
 
 ## 1. Executive design decision
 
@@ -19,7 +19,7 @@ The complete product vision is **retained**, not reduced to the course assignmen
 |---|---|---|---|
 | **P0 — Academic Foundation** | Prove correct Project 6 behavior | Lookup-table AES-128, round output, round keys, 4×4 hex state, test vectors, academic Showcase | Instructor-facing demonstration on arbitrary valid inputs; independently verified outputs |
 | **P1 — Educational & Local Product** | Deliver a complete local study and file experience | Visual Lab, Academy, Playground, local authenticated file encryption, Receive Center, manual Key Center, local Vault, accessible responsive UI | Learning journeys and local encrypt/decrypt workflows tested without misleading security claims |
-| **P2 — Connected & Collaborative Product** | Support accounts and encrypted sharing | Messenger, group chats, hosted secure links, account/device management, encrypted cloud vault, sync and notifications | Threat model, key custody, identity and device recovery reviewed; privacy/security testing before production claims |
+| **P2 — Connected & Collaborative Product** | Support accounts and encrypted sharing | Hosted Secure Links, account/device management, encrypted cloud vault, sync and notifications | Threat model, key custody, identity and device recovery reviewed; privacy/security testing before production claims |
 
 **Cross-cutting principle:** usability, accessibility, protection of sensitive data, honest status labels, and correctness checks apply to any phase where a feature is made available. P2 is an enhancement tier, not permission to cut corners on secure encryption in P1.
 
@@ -65,7 +65,6 @@ The user-provided course document **“EECE 455-632 project list FALL 2026.pdf,�
 |---|---|---|
 | **Dashboard** | New-user Learn / Encrypt / Experiment paths; resumed lessons; recent local/synced activity; security and sync status | P1 / P2 account elements |
 | **Encrypt & Decrypt** | Text/file, batch encrypt, Secure Receive, key access, Universal Share, authenticated result, recovery | P1 local; P2 hosted/direct |
-| **Messenger** | One-to-one and group chat, protected attachments, replies, reactions, edits, delete/expire explanations, inspector, recipient trust | P2 |
 | **Crypto Vault** | Local packages, saved experiments, history, encrypted-cloud records, Secure Link Manager, sync conflicts and version history | P1 local; P2 cloud/links |
 | **Learning Academy** | Curriculum, Learn → Watch → Try → Review, hints and exercises, mastery progress and challenge | P1 |
 | **AES Visual Lab** | 4×4 states, round/stage timeline, Watch/Explore/Deep Dive, selected-byte details, integrated Key Schedule Explorer | P0 trace / P1 deep visuals |
@@ -79,7 +78,7 @@ The user-provided course document **“EECE 455-632 project list FALL 2026.pdf,�
 - Academy exercise → same concept in Visual Lab → return to the precise lesson and question.
 - Playground selected round → Visual Lab for operation explanation; Visual Lab → Playground prefilled with nonsecret demonstration inputs.
 - Encrypt result → optional *Explore AES* explaining AES-GCM versus block AES; **do not claim to display the actual Web Crypto implementation trace**.
-- Sender Share → Key Center → recipient identity review → share options → recipient Secure Receive.
+- Protect → export an AESX package or create a Secure Link → open it in Receive.
 - Project Showcase → academic AES computation, round keys and independent verification, without requiring P2 services.
 
 ## 5. Resolved design contracts — security, privacy and correctness
@@ -92,15 +91,13 @@ These decisions turn the previously open issues into **explicit V1 target behavi
 
 ### DC-02 — Key custody and end-to-end encryption promise
 
-**Design target:** content encryption and decryption happen on authorized client devices. The service may store ciphertext and the minimum required routing/storage metadata but **must not ordinarily possess plaintext or usable unwrapped content keys**. A fresh content-encryption key is the default for each file/message; an appropriate unique nonce is required for every encryption under a key. For registered-recipient delivery, protect/wrap the content key to the authorized recipient identity/device keys; identity verification and key changes are visible.
+**Design target:** content encryption and decryption happen on authorized client devices. The service may store ciphertext and the minimum required routing/storage metadata but **must not ordinarily possess plaintext or usable unwrapped content keys**. A fresh content-encryption key is the default for each package; an appropriate unique nonce is required for every encryption under a key.
 
 **Claims limitation:** “End-to-end encrypted,” “server cannot decrypt,” and “sender verified” are **not badges to display as proven** until the eventual system's protocol, key availability, recovery paths and independent security review support them. Account login, AEAD integrity, public-key fingerprint checks and sender authentication are distinct claims. Device enrollment may need explicit approval; adding a second device does not automatically recover inaccessible legacy content.
 
-### DC-03 — Identity, multi-device access and group changes
+### DC-03 — Account and device sessions
 
-Recipient status has distinct values: **unverified**, **verified fingerprint**, and **identity changed**. The app offers out-of-band fingerprint comparison and visibly interrupts sensitive sends on unacknowledged key changes. The actual design must bind account identity, sender identity and active encryption identity; use “encrypted message received” rather than an unsupported “verified sender” claim.
-
-For groups, new members receive only newly authorized messages by default. On removal or key-identity change, the future-message access set is updated (including rekeying or equivalent secure membership update). Previously downloaded or decrypted content cannot be revoked. Device/session revocation stops *future access through supported flows*, not data already exported. Read receipts are user-controlled and are client acknowledgements, not proof a human read anything.
+Users can revoke enrolled sessions to stop future access. Previously downloaded files remain with their holders.
 
 ### DC-04 — Recovery truthfulness
 
@@ -110,7 +107,7 @@ Account sign-in restoration and encrypted data recovery are independent. AES Stu
 
 **V1 product contract:** a portable, versioned package containing authenticated ciphertext; a small version/suite header; nonce/IV and authentication tag; authentication-bound header data; a protected internal manifest for filename/MIME/entries; and a key-access descriptor. A combined package has a bounded, path-safe file manifest; individual packages represent single entries. Default: preserve metadata privacy by encrypting filenames and original content types, exposing only minimal unavoidable public fields (e.g., approximate package size, format version).
 
-The package never embeds a plaintext AES key or a password. Supported unlock methods: **manual 128-bit key**, **password-derived key with an approved salted KDF and recorded parameters**, or **recipient-specific wrapped content key**. A package format version must explicitly identify the suite and KDF/key wrapping mode; unsupported versions fail safely. Details such as binary layout, parser limits and compatibility vectors remain a design-review checklist before a real implementation.
+The package never embeds a plaintext AES key or a password. Supported unlock methods: **manual or generated 128-bit key**, or **password-derived key with an approved salted KDF and recorded parameters**. A package format version must explicitly identify the suite and KDF/key wrapping mode; unsupported versions fail safely. Details such as binary layout, parser limits and compatibility vectors remain a design-review checklist before a real implementation.
 
 **No unsafe preview:** import validates only safe public envelope metadata; filenames and contents are rendered only after authenticated decryption. File preview is opt-in and uses safe file handling. For multi-file restores, enforce filename/path sanitization and resource limits.
 
@@ -122,11 +119,11 @@ Going online resumes only queues for **previously opted-in records**, not newly 
 
 ### DC-07 — External link controls and honest activity logs
 
-Hosted links are **P2**: expiry presets (24 hours, 7 days, 30 days), revocation, optional request/download limits, and explicit access-history controls. A hosted link supplies **ciphertext access**, not the decryption secret. Sharing a key/password requires a separate trusted channel unless the product uses authorized recipient-specific wrapping. Expiration/revocation can stop future hosted retrieval, **not erase downloaded copies**. Download logs show service-observed retrieval events only; they cannot prove identity, successful decryption, or reading. Collect minimal log metadata with short, visible retention and deletion controls; exact duration is a policy decision before P2 launch.
+Hosted links are **P2**: expiry presets (24 hours, 7 days, 30 days), revocation, optional request/download limits, and explicit access-history controls. A hosted link supplies **ciphertext access**, not the decryption secret. Sharing a key/password requires a separate trusted channel. Expiration/revocation can stop future hosted retrieval, **not erase downloaded copies**. Download logs show service-observed retrieval events only; they cannot prove identity, successful decryption, or reading. Collect minimal log metadata with short, visible retention and deletion controls; exact duration is a policy decision before P2 launch.
 
 ### DC-08 — Errors, privacy and notification semantics
 
-Never show a green “verified” state until authenticated decryption truly succeeds. For AES-GCM failure, do not promise to differentiate a wrong key from tampering. Explain invalid hex in place. Preserve input where safe, avoid leaking decrypted bytes on authentication failure, and use safe retry behavior for interrupted sends. All toast and notification previews avoid sensitive plaintext and filenames by default. Message statuses distinguish **pending**, **service accepted**, **client delivery acknowledged**, and optional **client read receipt**.
+Never show a green “verified” state until authenticated decryption truly succeeds. For AES-GCM failure, do not promise to differentiate a wrong key from tampering. Explain invalid hex in place. Preserve input where safe, avoid leaking decrypted bytes on authentication failure, and use safe retry behavior for interrupted uploads. Activity notices omit plaintext and filenames.
 
 ### DC-09 — Academic correctness and reproducibility
 
@@ -142,10 +139,9 @@ The Verification Center compares **actual engine output** against an independent
 |---|---|---|
 | **Guest learns AES** | Welcome → Academy → Visual Lab → hands-on check | No account required; mastery measures correct work, not just watching |
 | **Student tests a block** | Playground/Showcase → 32-hex plaintext/key → execute → rounds/keys/matrix → verify | Computed vs sample and expected vs actual are visibly distinct |
-| **Professor free-tests** | Project Showcase → custom inputs → full AES-128 trace → round keys → test vector | Covers original Project 6 independently of messaging/cloud |
+| **Professor free-tests** | Project Showcase → custom inputs → full AES-128 trace → round keys → test vector | Covers original Project 6 in the standalone Workshop |
 | **Sender encrypts files** | Encrypt → files/batch → key access → authenticated package → local download / selected share | Secret key excluded from package; no false “sent” state |
 | **Guest receives external file** | Import `.aesx` → inspect safe header → supply key/password → authenticate → safe recovery | No registered account required; no plaintext before authentication |
-| **Registered recipient** | Select contact → verify identity status → protected key delivery → decrypted message | Distinguish recipient identity, sender identity, message integrity |
 | **Offline user syncs** | Work locally → choose save/storage → later connectivity → opted-in sync queue/conflict | Never silently upload previously local-only sensitive content |
 | **User revokes hosted link** | Crypto Vault → Shared Links → revoke confirmation → status/history | Stops hosted retrieval, not downloaded copies |
 | **Lost-device recovery** | Identity Center → revoke device → check backup/authorized devices | Account reset is not data recovery; old history may be inaccessible |
@@ -154,7 +150,6 @@ The Verification Center compares **actual engine output** against an independent
 
 - Loading; empty; unsaved; local only; saved local; opted-in encrypted cloud; offline; sync pending; conflict.
 - Hex invalid character/length; missing file; incompatible package version; auth failure; file too large; interrupted transfer.
-- Recipient unverified; fingerprint verified; changed identity; contact removed from group; device newly authorized/revoked.
 - Reference/example versus actual computation; unexecuted verification; pass/fail against independent test vector.
 - Full/reduced-motion animation, mouse/touch/keyboard matrix inspection and screen-reader-friendly descriptions.
 
@@ -185,15 +180,11 @@ Adaptive first-visit choices: *Learn AES*, *Encrypt or decrypt*, *Experiment*. O
 
 ### 8.2 Encrypt & Decrypt — P1 / P2
 
-One adaptive workspace with tabs for **Encrypt**, **Decrypt/Receive**, **Batch**, and contextual **Share**. Manual 32-hex key, generated secure random 128-bit key, passphrase mode with proper KDF, or recipient-specific protected delivery. A single-file workflow stays simple; selecting multiple files reveals packaging and queue controls. Encryption output is authenticated `.aesx`; package integrity is validated before any recovered content appears. External download works for guests; P2 hosted links and internal delivery require appropriate account/network setup.
-
-### 8.3 Messenger — P2
-
-Direct/group chats, encrypted attachments, replies, reactions, labelled edits, deletion semantics, optional expiry and receipts, and an *Explain encryption* inspector. Default conversation UX is familiar, with an explicit recipient identity panel and changed-identity warning. Group member changes clearly affect future access; don't imply deletion of downloaded history. No voice/video/social feeds.
+One adaptive workspace with tabs for **Encrypt**, **Decrypt/Receive**, **Batch**, and contextual **Share**. Manual 32-hex key, generated secure random 128-bit key, passphrase mode with proper KDF. A single-file workflow stays simple; selecting multiple files reveals packaging and queue controls. Encryption output is authenticated `.aesx`; package integrity is validated before any recovered content appears. External download works for guests; P2 hosted links require appropriate account/network setup.
 
 ### 8.4 Crypto Vault — P1 / P2
 
-Searchable encrypted packages and intentionally saved experiments, local/cloud badges, safe deletion, version history, Sync & Recovery and Secure Link Manager. Messages remain in Messenger, educational progress in Academy. The Vault is not a plaintext password manager and must not silently become a private-key backup.
+Searchable encrypted packages and intentionally saved experiments, local/cloud badges, safe deletion, version history, Sync & Recovery and Secure Link Manager. Educational progress remains in Academy. The Vault is not a plaintext password manager and must not silently become a private-key backup.
 
 ### 8.5 Learning Academy — P1
 
@@ -221,7 +212,6 @@ One focused university demo: **Guided Presentation** and **Free Testing**. Requi
 | Secret AES content key | Volatile/in protected key access only | Wrapped/protected only as design-reviewed | Never in `.aesx` in plaintext or public link |
 | Encrypted `.aesx` package | Optional local save | Optional encrypted-cloud upload | Ciphertext storage ≠ decryptability |
 | Original filenames/MIME | Protected inside encrypted manifest | Remain ciphertext in hosted package | Avoid leaking in public metadata |
-| Recipient key fingerprint | Public identity metadata as applicable | Needed for authenticated recipient routing | Fingerprint alone ≠ sender authentication |
 | Link access events | Not relevant to local packages | Minimal retained event metadata | Log retrieval, not human reading |
 | Exported report | Redacted secrets by default | Never auto-synced without consent | Explicit guarded full export if needed |
 
@@ -231,9 +221,7 @@ One focused university demo: **Guided Presentation** and **Free Testing**. Requi
 |---|---|---|
 | Teaching cipher used for real secrets | Isolate academic AES from practical AES-GCM | P1 security review |
 | Unverified ciphertext marked safe | Treat decryption authentication as a real validation gate | P1 verification |
-| Sender/recipient identity spoofing | Distinct trust statuses, identity binding, change warnings | P2 protocol review |
 | Secret leakage from history/exports | Redaction, opt-in protected saving, visible sync scope | P1/P2 privacy review |
-| Group member removed but still reads future content | Membership-aware future key access; no past-erasure promise | P2 security review |
 | Accidental unsafe file opening | Authenticated extraction, sanitized paths and opt-in preview | P1 safety review |
 | Silent online upload | Per-category opt-in and visible queue status | P2 privacy test |
 | Large packages exhaust browser memory | Provisional cap and explicit errors; reject unsafe manifests | P1 capacity test |
@@ -244,7 +232,7 @@ One focused university demo: **Guided Presentation** and **Free Testing**. Requi
 
 ### Phase P0 — Academic Foundation (mandatory)
 
-**Design/build boundary:** core calculation and evaluation only; no login, hosted links or messaging dependency. **Experiences:** Project Showcase, minimal AES Lab, reference validation, Key Schedule Explorer. **Acceptance:** arbitrary input succeeds; 11 round keys shown separately; every round shown separately; 4×4 column-major hex outputs correct; malformed inputs rejected; independent known-answer tests pass. **Documentation:** evaluator guide, known vector and limitations. **Gate:** manually demonstrate source Project 6 sentence-by-sentence.
+**Design/build boundary:** core calculation and evaluation only; the evaluator workflow runs offline. **Experiences:** Project Showcase, minimal AES Lab, reference validation, Key Schedule Explorer. **Acceptance:** arbitrary input succeeds; 11 round keys shown separately; every round shown separately; 4×4 column-major hex outputs correct; malformed inputs rejected; independent known-answer tests pass. **Documentation:** evaluator guide, known vector and limitations. **Gate:** manually demonstrate source Project 6 sentence-by-sentence.
 
 ### Phase P1 — Educational & Local Product
 
@@ -252,7 +240,7 @@ One focused university demo: **Guided Presentation** and **Free Testing**. Requi
 
 ### Phase P2 — Connected & Collaborative Product
 
-**Design scope:** optional accounts/passkeys, device enrollment/verification, direct/group E2EE messaging target, recipient-aware wrapped keys, trusted identity management, secure hosted link management, encrypted cloud Vault/sync/recovery and privacy-first notifications. **Security gates required before public security claims:** explicit adversary/threat model; documented cryptographic protocol and key custody; device/group lifecycle and membership changes; metadata/retention policy; rate/quota limits; abuse and recovery handling; independent review and functional security tests. **Gate:** no “end-to-end verified” or production-security claim without evidence.
+**Design scope:** optional accounts and passkeys, device sessions, Secure Link management, Cloud Vault, Workshop sync and in-app activity. **Security gates required before public security claims:** explicit adversary/threat model; documented cryptographic protocol and key custody; device session lifecycle; metadata/retention policy; rate/quota limits; abuse and recovery handling; independent review and functional security tests. **Gate:** no “end-to-end verified” or production-security claim without evidence.
 
 **Phasing convention:** P0, P1 and P2 are **priority/release groups**, not calendar commitments. No delivery dates, security guarantees or deployment decisions are approved by this document.
 
@@ -261,12 +249,12 @@ One focused university demo: **Guided Presentation** and **Free Testing**. Requi
 - [x] 43 choices consolidated into one eight-destination sitemap.
 - [x] Correct academic Project 6 text checked against source PDF.
 - [x] Distinct educational AES-128 versus practical AES-128-GCM behavior documented.
-- [x] Default contracts drafted for key custody, verification, groups, recovery, `.aesx`, sensitive saving, links, and offline sync.
+- [x] Default contracts drafted for key custody, device sessions, recovery, `.aesx`, sensitive saving, links, and offline sync.
 - [x] P0 / P1 / P2 releases and acceptance gates defined.
 - [ ] Confirm with instructor whether “lookup tables” means standard lookup tables or specifically AES T-tables.
-- [ ] Approve the *target* E2EE/server-trust promise and recovery UX before enabling P2 security labels.
+- [ ] Review the client-side ciphertext and account recovery behavior before enabling P2 security labels.
 - [ ] Approve precise `.aesx` serialization/KDF compatibility and resource limits before implementation.
-- [ ] Establish cloud quotas, event retention, group-size limits and storage policy before P2 launch.
+- [ ] Establish cloud quotas, access history retention and storage policy before P2 launch.
 - [ ] Validate every lesson challenge and final 85% threshold, including accessibility accommodations.
 - [ ] Walk every desktop/mobile screen and error/empty state in the revised MagicPath prototype.
 - [ ] Authorize implementation explicitly in a separate decision. **Not authorized by this V1.**
@@ -275,9 +263,9 @@ One focused university demo: **Guided Presentation** and **Free Testing**. Requi
 
 | # | Confirmed decision | Design commitment |
 |---:|---|---|
-| 1 | Dual communication | Support external encrypted `.aesx` packages and in-app encrypted messaging. |
+| 1 | Package sharing | Download encrypted `.aesx` packages or create Secure Links. |
 | 2 | Optional accounts | Guests can learn and use local cryptography; accounts unlock messages, opted-in sync, and persistent user features. |
-| 3 | Flexible keys | Manual 128-bit AES keys and automatic recipient-aware protection of message/file keys. |
+| 3 | Flexible keys | Manual or generated 128-bit AES keys and passphrase-based access. |
 | 4 | Interactive Visual Lab | Encryption/decryption exploration with byte-level calculations, animation, and exercises. |
 | 5 | Full Learning Academy | Guided curriculum, practice, progress, and mastery activities. |
 | 6 | Advanced Playground | Custom hex inputs, traces, comparisons, avalanche effects, and exportable results. |
@@ -286,7 +274,6 @@ One focused university demo: **Guided Presentation** and **Free Testing**. Requi
 | 9 | Adaptive navigation & themes | Responsive contextual navigation; Obsidian and White only. |
 | 10 | Personalized dashboard | Goal-oriented first visit; resume and recent activity for returning users. |
 | 11 | Adaptive encryption workspace | Simple default; advanced key/hex/file options when needed. |
-| 12 | Educational Messenger | Familiar conversations plus encryption/metadata inspector and Visual Lab connections. |
 | 13 | Cinematic Visual Lab | Watch, Explore, Deep Dive modes; pedagogical visuals, not decoration. |
 | 14 | Dual-level AES timeline | Navigate rounds and operations, step/rewind/play/pause/change speed. |
 | 15 | Transformation-specific visuals | S-box inspection, ShiftRows movement, MixColumns dependencies, XOR overlays. |
@@ -301,19 +288,18 @@ One focused university demo: **Guided Presentation** and **Free Testing**. Requi
 | 24 | Unified adaptive layouts | Consistent system with specialized desktop/mobile workspace layouts. |
 | 25 | Connected Crypto Experience | Practical workflows link to precise, clearly labeled conceptual explanations and experiments. |
 | 26 | Secure Receive Center | Package inspection, key selection, authenticated decryption, safe recovery, learning. |
-| 27 | Adaptive Key Center | Generate, enter, organize and share keys; automatic protected recipient handling. |
+| 27 | Adaptive Key Center | Generate, enter and organize keys. |
 | 28 | Flexible Batch Workspace | Individually encrypted or combined packages, with queue and delivery choices. |
-| 29 | Adaptive Secure Sharing | Recipient identity inspection, change warnings, verification guidance, optional controls. |
+| 29 | Adaptive Secure Sharing | Expiry, retrieval limits, revocation and separate AESX secret delivery. |
 | 30 | Intelligent Recovery | Plain-language errors, preserved work, meaningful next steps, educational details. |
 | 31 | Adaptive Experimentation Studio | Single Run, Compare, Avalanche modes with synchronized state inspection. |
 | 32 | Verification & Reproducibility | Test vectors, first mismatches, round/key comparisons, and exportable evidence. |
 | 33 | Project Showcase | Guided Presentation and Free Testing focused on assignment requirements. |
 | 34 | Adaptive offline-first | Local learning, AES experiments, and local file crypto remain usable after resources are available. |
 | 35 | Transparent Sync & Recovery | Opted-in synchronization, conflict resolution, clear storage status and protected recovery. |
-| 36 | Privacy-first notifications | Grouped quiet alerts, precise delivery states, configurable receipts and previews. |
+| 36 | Privacy-first notifications | Opt-in activity for link access and sync conflicts. |
 | 37 | Adaptive Identity & Device Center | Optional account, passkeys/fallback, session/device controls and honest key recovery. |
 | 38 | Universal Secure Share Center | Portable packages, hosted protected links, and in-app delivery. |
-| 39 | Adaptive Encrypted Messenger | Direct/group chat, files, replies, reactions, edits/deletion, expiry, inspector. |
 | 40 | Secure Link Management Center | Expiration, revocation, optional request/download limits, access history and warnings. |
 | 41 | Adaptive AES Mastery Academy | Nine core modules plus optional practical crypto, exercises, targeted practice, applied challenge. |
 | 42 | Adaptive Navigation Architecture | Eight primary destinations, contextual secondary tools, universal search, mobile support. |
@@ -326,6 +312,6 @@ One focused university demo: **Guided Presentation** and **Free Testing**. Requi
 
 **Design provenance:** 43 confirmed Q&A decisions, the prior AES Studio design specification, prior interactive prototypes and the consolidated design-review issue register. Any earlier descriptions of features as operational were **prototype concepts**, not implementation evidence.
 
-**V1 corrections versus earlier design drafts:** adopted the latest eight-screen sitemap (rather than separate Encrypt, Decrypt and Key Expansion sidebar links); replaced older teal/navy design tokens with the agreed Obsidian/White/violet system; restored messaging and hosted sharing to the full long-term scope while identifying them as P2; refined actual-vs-simulated verification claims; resolved previously open contracts into explicit privacy-preserving defaults; corrected priority distinctions between Project 6 and Project 7.
+**V1 corrections versus earlier design drafts:** adopted the latest eight-screen sitemap (rather than separate Encrypt, Decrypt and Key Expansion sidebar links); replaced older teal/navy design tokens with the agreed Obsidian/White/violet system; included hosted sharing in P2; refined actual-vs-simulated verification claims; resolved previously open contracts into explicit privacy-preserving defaults; corrected priority distinctions between Project 6 and Project 7.
 
 **Design status:** This is an actionable V1 baseline to continue reviewing. It fixes internal product-spec contradictions, but does not mean that unimplemented security protocols have been proven, that the MagicPath prototype encrypts data, or that implementation has been approved.

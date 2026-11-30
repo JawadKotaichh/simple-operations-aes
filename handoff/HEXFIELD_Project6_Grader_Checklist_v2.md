@@ -102,6 +102,6 @@ Both values are independently established AES-128 reference outputs, not “pass
 - [ ] The standard and zero vectors pass, and additional independent oracle comparisons pass.
 - [ ] Round 10 demonstrably omits MixColumns.
 - [ ] Showcase Guided and Free modes operate without login or network after initial resources are available.
-- [ ] A course evaluator can complete the walkthrough without touching the Messenger, Vault or cloud features.
+- [ ] A course evaluator can complete the walkthrough using the standalone Workshop.
 - [ ] Source code, README, test logs, screenshots and requirement checklist reflect what actually works.
 

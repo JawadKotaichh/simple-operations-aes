@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { addAbortListener } from 'node:events';
 import { chromium } from 'playwright';
-import { buildPackage } from '../src/aesx-draft.js';
 
 const user = process.env.PILOT_TEST_ALICE;
 const password = process.env.PILOT_TEST_ALICE_PASSWORD;
@@ -33,7 +31,8 @@ async function connection(context, pendingRecipe, progress) {
   await pilot.locator('[data-sync=experiment]').check();
   await pilot.locator('[data-sync=progress]').check();
   await pilot.getByRole('button', { name: 'Cloud Vault', exact: true }).click();
-  await pilot.locator('#workshop-sync-panel>summary').click();
+  const syncPanel = pilot.locator('#workshop-sync-panel');
+  if (!await syncPanel.evaluate(panel => panel.open)) await syncPanel.locator('summary').first().click();
   await pilot.getByLabel('Workshop sync passphrase').fill(passphrase);
   await pilot.getByRole('button', { name: 'Unlock Workshop sync' }).click();
   return { workshop, pilot };
@@ -56,33 +55,6 @@ try {
   const raw = await (await pilot.request.get(pilotOrigin + '/api/vault/' + record.id, { headers })).text();
   assert.ok(raw.split('.').length === 5);
   assert.equal(raw.includes('synthetic unexpected field'), false);
-  let verifyErasedMedia;
-  if (process.env.PILOT_TEST_MEDIA_ERASURE === '1') {
-    const sample = await buildPackage([{ name: 'fixture', bytes: Buffer.from('synthetic attachment'), type: 'file' }], {
-      mode: 'key', secret: '00112233445566778899AABBCCDDEEFF',
-    });
-    const uploaded = await pilot.request.post(pilotOrigin + '/_matrix/media/v3/upload', {
-      headers: { ...headers, 'Content-Type': 'application/octet-stream' }, data: Buffer.from(sample),
-    });
-    assert.equal(uploaded.status(), 200);
-    const media = (await uploaded.json()).content_uri.replace('mxc://', '');
-    const login = await pilot.request.post(pilotOrigin + '/_matrix/client/v3/login', {
-      data: { type: 'm.login.password', identifier: { type: 'm.id.user', user: process.env.PILOT_TEST_BOB },
-        password: process.env.PILOT_TEST_BOB_PASSWORD },
-    });
-    assert.equal(login.status(), 200);
-    const observer = { Authorization: 'Bearer ' + (await login.json()).access_token };
-    const getMedia = () => pilot.request.get(pilotOrigin + '/_matrix/client/v1/media/download/' + media, { headers: observer });
-    assert.equal((await getMedia()).status(), 200);
-    verifyErasedMedia = async () => {
-      const end = Date.now() + 15_000;
-      while (Date.now() < end) {
-        if ((await getMedia()).status() === 404) return true;
-        await new Promise(resolve => setTimeout(resolve, 500));
-      }
-      return false;
-    };
-  }
   const conflictRecipe = { ...recipe, bit: 19 };
   const second = await connection(other, conflictRecipe);
   await second.pilot.getByText('Academy progress · Encrypted & synced', { exact: true }).waitFor();
@@ -155,16 +127,6 @@ try {
   await tab.getByRole('button', { name: 'Pause and lock Workshop sync' }).click();
   await inline.close();
   await pilot.getByRole('button', { name: 'Account', exact: true }).click();
-  if (process.env.PILOT_TEST_BACKUP_ERASURE === '1') {
-    await pilot.locator('#account summary').getByText('Recovery', { exact: true }).click();
-    await pilot.locator('#setup-recovery [name=password]').fill(password);
-    await pilot.getByRole('button', { name: 'Set up encrypted recovery' }).click();
-    await pilot.getByText('Protected recovery configured.', { exact: false }).waitFor();
-    const backup = await pilot.request.get(pilotOrigin + '/_matrix/client/v3/room_keys/version', { headers });
-    assert.equal(backup.status(), 200);
-    assert.ok((await backup.json()).version);
-    await pilot.getByRole('button', { name: 'Hide recovery key' }).click();
-  }
   await pilot.getByText('Data and account', { exact: true }).click();
   const deletion = pilot.locator('#delete-account');
   await deletion.getByLabel('Type your complete Matrix account ID').fill(session.user_id);
@@ -173,33 +135,6 @@ try {
   await pilot.getByText('Account deactivated. Hosted Vault records and share links were removed.', { exact: true }).waitFor();
   const response = await pilot.request.get(pilotOrigin + '/api/vault', { headers });
   assert.equal(response.status(), 401);
-  if (verifyErasedMedia) {
-    assert.equal(await verifyErasedMedia(), true);
-    console.log('Passed removal of uploaded media after account erasure.');
-  }
-  if (process.env.PILOT_TEST_PUSH_WORKER === '1') {
-    await first.grantPermissions(['notifications'], { origin: pilotOrigin });
-    const cdp = await first.newCDPSession(pilot);
-    await cdp.send('ServiceWorker.enable');
-    const registered = new Promise((resolve, reject) => {
-      const alarm = addAbortListener(AbortSignal.timeout(10_000), () => reject(new Error('Push worker registration was not reported.')));
-      cdp.on('ServiceWorker.workerRegistrationUpdated', event => {
-        const registration = event.registrations.find(item => item.scopeURL === pilotOrigin + '/');
-        if (registration) {
-          alarm[Symbol.dispose]();
-          resolve(registration.registrationId);
-        }
-      });
-    });
-    await pilot.evaluate(async () => {
-      await navigator.serviceWorker.register('/push-worker.js');
-      await navigator.serviceWorker.ready;
-    });
-    await cdp.send('ServiceWorker.deliverPushMessage', { origin: pilotOrigin, registrationId: await registered, data: 'synthetic confidential payload' });
-    await pilot.waitForFunction(async () => (await (await navigator.serviceWorker.ready).getNotifications())
-      .some(item => item.body === 'You have new activity in the connected workspace.'));
-    console.log('Passed generic notification rendering in the browser push worker.');
-  }
   console.log('Passed linked and same-tab Workshop sync, encrypted payloads, conflict copy and authenticated account deactivation.');
 } finally {
   await browser.close();

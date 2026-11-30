@@ -27,18 +27,14 @@ try {
   if (mode === 'write') {
     const payload = await buildPackage([{ name: 'restore.txt', type: 'file', bytes: Buffer.from('synthetic native restore') }], { mode: 'key', secret });
     const record = await (await call('/api/vault?kind=package', payload)).json();
-    const media = await (await call('/_matrix/media/v3/upload', payload)).json();
-    assert.match(media.content_uri, /^mxc:\/\/hexfield\.local\/[A-Za-z0-9_-]+$/);
-    await writeFile(path, JSON.stringify({ id: record.id, mxc: media.content_uri }));
+    await writeFile(path, JSON.stringify({ id: record.id }));
   } else {
     const expected = JSON.parse(await readFile(path, 'utf8'));
     const vault = await (await call('/api/vault/' + expected.id)).text();
-    const media = await (await call('/_matrix/client/v1/media/download/' + expected.mxc.slice(6))).text();
-    assert.equal(media, vault);
     const [file] = await openPackage(vault, secret);
     assert.equal(file.name, 'restore.txt');
     assert.equal(Buffer.from(file.bytes).toString(), 'synthetic native restore');
-    console.log('Restored both PostgreSQL databases, Synapse signing key, media and decryptable Vault ciphertext on an isolated stack.');
+    console.log('Restored both PostgreSQL databases, Synapse signing key and decryptable Vault ciphertext on an isolated stack.');
   }
 } finally {
   await fetch(origin + '/_matrix/client/v3/logout', { method: 'POST', headers: { Authorization: authorization } });

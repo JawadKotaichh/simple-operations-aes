@@ -1,71 +1,47 @@
 import { inspectPackage, MAX_PACKAGE_BYTES } from '../src/aesx-draft.js';
 import { PACKAGE_CHANNEL } from '../src/workshop-sync.js';
-import { byId, click, fail, field, submit } from './ui.mjs';
+import { byId, click, fail } from './ui.mjs';
 
-export function setupProtectShare(getClient, messenger, storage, showPage, workshopOrigin) {
-  const mode = /^#protect-(link|recipient)$/.exec(location.hash)?.[1];
+export function setupProtectShare(getClient, storage, showPage, workshopOrigin) {
+  const fromProtect = location.hash === '#protect-link';
+  const mode = 'link';
   const opener = window.opener;
   const tab = crypto.randomUUID();
   const channel = new BroadcastChannel(PACKAGE_CHANNEL);
   const panel = byId('protect-share');
-  const form = byId('protect-recipient');
-  const select = field(form, 'room');
   const hint = byId('protect-share-state');
   const transfer = byId('protect-share-transfer');
   let staged;
   let used = false;
   let handoff;
   let offered;
-  let roomOptions;
 
   function clear() {
     used = true;
     staged = undefined;
     panel.hidden = true;
-    form.hidden = true;
     transfer.hidden = true;
     storage.stageLink(undefined);
   }
 
-  function refreshRooms() {
-    if (staged?.mode !== 'recipient') return;
-    const previous = select.value;
-    const rooms = messenger.directRecipients();
-    const signature = JSON.stringify(rooms);
-    if (signature !== roomOptions) {
-      select.replaceChildren(new Option('Choose a direct conversation', ''), ...rooms.map(room => new Option(room.name, room.id)));
-      if (rooms.some(room => room.id === previous)) select.value = previous;
-      roomOptions = signature;
-    }
-    hint.textContent = rooms.length ? 'Package ready to send.' : 'Join a direct conversation and verify the recipient first.';
-  }
-
   function show() {
-    if ((!staged && (!mode || !opener || used)) || !getClient()) return;
+    if ((!staged && (!fromProtect || !opener || used)) || !getClient()) return;
     panel.hidden = false;
-    if ((staged?.mode ?? mode) === 'link') showPage('shares');
-    else showPage('messenger');
-    if (staged) refreshRooms();
+    showPage('shares');
   }
 
-  function stage({ mode, packageText, key, error }) {
-    if (error || !['link', 'recipient'].includes(mode) ||
-        typeof packageText !== 'string' || packageText.length > MAX_PACKAGE_BYTES ||
-        (mode === 'recipient' && !/^[\da-f]{32}$/i.test(key ?? ''))) fail('The workshop could not prepare this package.');
+  function stage({ mode, packageText, error }) {
+    if (error || mode !== 'link' ||
+        typeof packageText !== 'string' || packageText.length > MAX_PACKAGE_BYTES) fail('The workshop could not prepare this package.');
     inspectPackage(packageText);
-    staged = { mode, packageText, key };
+    staged = { mode, packageText };
     transfer.hidden = false;
-    if (mode === 'link') {
-      hint.textContent = 'Package selected in Protect. Choose link options below and confirm creation.';
-      storage.stageLink(packageText, clear);
-    } else {
-      form.hidden = false;
-      refreshRooms();
-    }
+    hint.textContent = 'Package selected in Protect. Choose link options below and confirm creation.';
+    storage.stageLink(packageText, clear);
     show();
   }
 
-  if (mode && opener) {
+  if (fromProtect && opener) {
     window.addEventListener('message', event => {
       if (event.source !== opener || ![workshopOrigin, location.origin].includes(event.origin) || event.data?.channel !== PACKAGE_CHANNEL ||
           event.data.mode !== mode || staged || used) return;
@@ -110,11 +86,5 @@ export function setupProtectShare(getClient, messenger, storage, showPage, works
     }
   });
   click('protect-share-discard', clear);
-  submit('protect-recipient', async () => {
-    const item = staged;
-    if (!item) fail('Select a package in Protect first.');
-    await messenger.sendProtectedPackage(select.value, item.packageText, item.key);
-    if (staged === item) clear();
-  });
-  return { show, refreshRooms, clear };
+  return { show, clear };
 }

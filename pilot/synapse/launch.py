@@ -1,5 +1,4 @@
 import os
-from ipaddress import IPv4Address
 from pathlib import Path
 from urllib.parse import urlsplit
 import secrets
@@ -59,13 +58,11 @@ else:
 registration = os.environ.get("PILOT_REGISTRATION", "invite")
 if registration not in {"closed", "invite", "public"}:
     raise ValueError("PILOT_REGISTRATION must be closed, invite or public")
-federation = os.environ.get("PILOT_FEDERATION") == "1"
-retention = os.environ.get("MESSAGE_RETENTION", "30d")
 config = {
     "server_name": name,
     "public_baseurl": public_baseurl,
     "listeners": [{"port": 8008, "bind_addresses": ["127.0.0.1"], "tls": False, "type": "http", "x_forwarded": True,
-                   "resources": [{"names": ["client"] + (["federation"] if federation else []), "compress": False}]}],
+                   "resources": [{"names": ["client"], "compress": False}]}],
     "database": database,
     "log_config": str(log_path),
     "signing_key_path": str(data / "matrix.signing.key"),
@@ -79,45 +76,23 @@ config = {
     "rc_registration": {"per_second": 0.1, "burst_count": 12},
     "allow_guest_access": False,
     "trusted_key_servers": [],
-    "allow_public_rooms_without_auth": False,
-    "allow_public_rooms_over_federation": False,
-    "allow_profile_lookup_over_federation": False,
+    "federation_domain_whitelist": [],
     "enable_3pid_lookup": False,
-    "enable_authenticated_media": True,
-    "url_preview_enabled": False,
+    "enable_media_repo": False,
     "report_stats": False,
     "rc_login": {
         "address": {"per_second": 0.5, "burst_count": 20},
         "account": {"per_second": 0.3, "burst_count": 5},
         "failed_attempts": {"per_second": 0.1, "burst_count": 3},
     },
-    "rc_message": {"per_second": 2, "burst_count": 30},
-    "max_upload_size": "25M",
-    "media_store_path": str(data / "media"),
-    "media_retention": {"local_media_lifetime": retention},
-    "retention": {
-        "enabled": True,
-        "default_policy": {"max_lifetime": retention},
-        "allowed_lifetime_max": retention,
-        "purge_jobs": [{"interval": os.environ.get("MESSAGE_PURGE_INTERVAL", "15m")}],
-    },
     "modules": [{
         "module": "policy.PilotPolicy",
         "config": {
-            "server_name": name,
             "max_devices": int(os.environ.get("MAX_TRUSTED_DEVICES", "5")),
-            "max_participants": int(os.environ.get("MAX_GROUP_PARTICIPANTS", "25")),
-            "federation": federation,
             "account_lifecycle": os.environ["PILOT_ACCOUNT_LIFECYCLE"],
-            "media_erasure": str(data / "media-erasure"),
         },
     }],
 }
-if not federation:
-    config["federation_domain_whitelist"] = []
-if os.environ.get("PILOT_PUSH_SUBJECT"):
-    address = IPv4Address("127.0.0.1")
-    config["ip_range_whitelist"] = [f"{address}/32"]
 issuer = os.environ.get("PILOT_OIDC_ISSUER")
 if issuer:
     parsed = urlsplit(issuer)

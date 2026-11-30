@@ -10,7 +10,6 @@ export function loadPolicy(env = process.env) {
   const maxShareHours = number(env, 'MAX_SHARE_HOURS', 168, 1, 720);
   return Object.freeze({
     maxDevices: number(env, 'MAX_TRUSTED_DEVICES', 5, 1, 50),
-    maxParticipants: number(env, 'MAX_GROUP_PARTICIPANTS', 25, 2, 100),
     maxShareHours,
     shareHours: number(env, 'DEFAULT_SHARE_HOURS', 24, 1, maxShareHours),
     accessRetention: number(env, 'SHARE_ACCESS_DAYS', 7, 1, 30) * day,

@@ -2,7 +2,7 @@
 
 HEXFIELD is a browser-based AES-128 workshop for EECE 455/632 Project 6. It lets students step through the cipher, inspect the key schedule, practice individual operations, and compare the effects of changing a message or key. The local app requires no account.
 
-The public site hosts the standalone Workshop. Connected messaging, Cloud Vault and Secure Links use the separately configured native gateway. [Open the Workshop](https://jawadkotaichh.github.io/simple-operations-aes/) · [Connected setup](docs/PRODUCTION_DEPLOYMENT.md)
+The public site hosts the standalone Workshop. Connected accounts, Cloud Vault, Secure Links and Workshop sync use the separately configured native gateway. [Open the Workshop](https://jawadkotaichh.github.io/simple-operations-aes/) · [Connected setup](docs/PRODUCTION_DEPLOYMENT.md)
 
 ## Run locally
 
@@ -68,6 +68,6 @@ The Lab and Playground reveal intermediate AES values. Use public examples in th
 
 ## Connected pilot
 
-The local P2 workspace includes Matrix messaging, Cloud Vault, and Secure Links. After installing the native Synapse dependency, `npm run start:connected` starts the workshop, gateway, and homeserver. See the [connected pilot setup](pilot/README.md) and [release acceptance record](docs/releases/p2-pilot.md).
+The local P2 workspace includes accounts, Cloud Vault, Secure Links and opt-in Workshop sync. After installing the native Synapse dependency, `npm run start:connected` starts the workshop, gateway, and homeserver. See the [connected pilot setup](pilot/README.md) and [release acceptance record](docs/releases/p2-pilot.md).
 
-The native production configuration uses independent PostgreSQL databases, systemd, a persistent Synapse media directory and Caddy. See the [production deployment](docs/PRODUCTION_DEPLOYMENT.md), [database migration](docs/DATABASE_MIGRATION.md), and [release acceptance](docs/RELEASE_ACCEPTANCE.md) records.
+The native production configuration uses independent PostgreSQL databases, systemd, private Synapse identity data and Caddy. See the [production deployment](docs/PRODUCTION_DEPLOYMENT.md), [database migration](docs/DATABASE_MIGRATION.md), and [release acceptance](docs/RELEASE_ACCEPTANCE.md) records.

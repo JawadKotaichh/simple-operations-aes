@@ -34,7 +34,6 @@ These are design inspirations, not evidence of a controlled evaluation of HEXFIE
 2. **Learn** — Nine-module Academy with Learn/Watch/Try/Review, short checks, mastery progress, a nine-question challenge, and contextual links back into the Lab.
 3. **Experiment** — Avalanche comparison with a selectable plaintext or key bit, synchronized round matrices, actual calculated Hamming distances, and redacted JSON reports.
 4. **Protect** — Practical AES-128-GCM local text/file/batch package demo using browser Web Crypto, independent from the educational engine; generated/manual/password-based unlock choices; explicit separate key disclosure.
-5. **Exchange** — Conceptual, non-networked direct/group Messenger, educational cryptographic inspector, and links to share controls. This is intentionally not represented as functioning secure communication.
 6. **Showcase** — P0 instructor-focused walkthrough, arbitrary block inputs, ten rounds plus initial AddRoundKey, round keys and final output.
 
 **Contextual utilities:** Crypto Vault (safe local summary, simulated link manager, simulated sync/recovery, Key Center and device identity), notifications, settings, global command/help search, and an editorial first-visit starting point reachable via the wordmark.
@@ -43,15 +42,15 @@ These are design inspirations, not evidence of a controlled evaluation of HEXFIE
 
 - **P0: Course foundation** — Lookup-table AES-128, strict 32-hex block/key, 11 round keys, correct 4×4 column-major matrices, separate round results, reference verification and Showcase.
 - **P1: Full learning & local experience** — Academy, sophisticated Visual Lab, Playground, AES-GCM local file/text workflows, guest use and local vault.
-- **P2: Connected experience** — Real identity/device lifecycle, secure end-to-end protocol review, direct/group messaging, hosted ciphertext links, protected sync and notification semantics.
+- **P2: Connected experience** — Real identity/device lifecycle, hosted ciphertext links, protected sync and notification semantics.
 
 ## Real, simulated and provisional behaviors in the HTML
 
 **Calculated:** AES-128 block encryption using a JavaScript S-box lookup table, key expansion and all intermediate stage states; key schedules; FIPS reference ciphertext; avalanche bit differences; conceptual quiz feedback. The AES-128 engine has been checked against 100 random AES-128 single-block comparisons to Node.js's cryptographic implementation.
 
-**Browser Web Crypto demonstration:** AES-128-GCM encryption/decryption of local text and small selected files, with an authenticated JSON **demo format**, fresh nonce, generated/manual key or salted password derivation. It is intended to illustrate UX; it is not a reviewed production cryptographic package format, E2E messenger, or final `.aesx` standard. File demo total size limit: 5 MB. The secret is never embedded in the demo package.
+**Browser Web Crypto demonstration:** AES-128-GCM encryption/decryption of local text and small selected files, with an authenticated JSON **demo format**, fresh nonce, generated/manual key or salted password derivation. It is intended to illustrate UX; it is not a reviewed production cryptographic package format or final `.aesx` standard. File demo total size limit: 5 MB. The secret is never embedded in the demo package.
 
-**Simulated:** Online messaging, group key changes, hosted link creation and revocation, delivery/read receipts, cloud synchronization, identities, device approval and account recovery. Messages added in Exchange never leave the browser.
+**Simulated:** Hosted link creation, revocation, cloud synchronization, accounts and device sessions.
 
 **User choices still open:** Name, accent palette, relative visual density, exact motion language, detailed curriculum exercises, feature terminology, and whether the initial home entry should present a choice or land inside the AES Lab.
 

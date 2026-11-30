@@ -38,7 +38,7 @@ for database in hexfield_gateway hexfield_synapse; do
 done
 readlink -f /opt/hexfield/current > "$staging/release.txt"
 paths=(etc/hexfield var/lib/hexfield-gateway var/lib/hexfield-synapse var/lib/hexfield-lifecycle etc/caddy/Caddyfile)
-for optional in etc/caddy/hexfield.d etc/systemd/system/caddy.service.d/hexfield-host.conf; do
+for optional in etc/systemd/system/caddy.service.d/hexfield-host.conf; do
   if [[ -e /$optional ]]; then paths+=("$optional"); fi
 done
 name=hexfield-$(date -u +%Y%m%dT%H%M%SZ)

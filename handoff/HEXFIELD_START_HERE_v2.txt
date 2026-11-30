@@ -29,11 +29,10 @@ FULL PHASES:
   P0 = Correct university AES-128 engine, matrix, key schedule, Showcase.
   P1 = HEXFIELD visual + interactive Academy/Lab/Playground + vetted local
        AES-GCM encrypted text/files/batch/receive/Key Center/Vault/offline.
-  P2 = Gated accounts, encrypted direct/group Messenger, hosted links,
+  P2 = Gated accounts, device sessions, hosted links,
        protected synced cloud storage, notification, devices/recovery.
 
 SECURITY GATES:
-  No true secure Messenger before vetted E2EE protocol and review.
   No production .aesx release until format/KDF/AEAD interoperability tests.
   No keys/plaintext synced without explicit protected storage choices.
   No paid infrastructure or public deployment without user approval.

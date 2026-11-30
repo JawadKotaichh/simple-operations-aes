@@ -13,7 +13,7 @@ for service in gateway synapse; do
 done
 install -d -o hexfield-synapse -g hexfield-lifecycle -m 2770 /var/lib/hexfield-lifecycle
 install -d -m 0700 /etc/hexfield /var/backups/hexfield
-install -d -m 0755 /opt/hexfield/releases /etc/caddy/hexfield.d
+install -d -m 0755 /opt/hexfield/releases
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 for template in gateway synapse backup; do
   target=/etc/hexfield/$template.env

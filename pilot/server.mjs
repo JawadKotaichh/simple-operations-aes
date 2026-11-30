@@ -3,24 +3,30 @@ import { isIP } from 'node:net';
 import { readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { inspectPackage, MAX_FILE_BYTES, MAX_PACKAGE_BYTES } from '../src/aesx-draft.js';
+import { inspectPackage, MAX_PACKAGE_BYTES } from '../src/aesx-draft.js';
 import { loadPolicy } from './policy.mjs';
 import { openPostgresStore, openStore, RequestError } from './store.mjs';
-import { createPushService, loadVapid } from './push.mjs';
 import { registerAccount } from './registration.mjs';
-import { reconcileMedia } from './media-reconciliation.mjs';
 import { appPagePaths } from '../src/navigation.js';
 
 const uuid = /^\/[0-9a-f-]{36}$/;
 const tokenPattern = /^[\w-]{43}$/;
 const kinds = new Set(['package', 'experiment', 'progress']);
 const reserved = new Set(['host', 'origin', 'cookie', 'referer', 'connection', 'transfer-encoding', 'accept-encoding', 'forwarded', 'x-real-ip', 'x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host']);
+const accountRoutes = new Map([
+  ['/_matrix/client/versions', ['GET']],
+  ['/login', ['GET', 'POST']],
+  ['/account/whoami', ['GET']],
+  ['/account/password', ['POST']],
+  ['/account/deactivate', ['POST']],
+  ['/devices', ['GET']],
+  ['/delete_devices', ['POST']],
+  ['/logout', ['POST']],
+]);
 const staticFiles = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/client.js', ['dist/client.js', 'text/javascript; charset=utf-8']],
-  ['/push-worker.js', ['push-worker.js', 'text/javascript; charset=utf-8']],
-  ['/matrix_sdk_crypto_wasm_bg.wasm', ['dist/matrix_sdk_crypto_wasm_bg.wasm', 'application/wasm']],
 ]);
 const workshopFiles = new Map([
   ...appPagePaths.map(path => [path, 'index.html']),
@@ -85,27 +91,7 @@ async function readPackage(req, maxBytes = MAX_PACKAGE_BYTES) {
   return data;
 }
 
-async function* limitMediaDownload(source) {
-  let bytes = 0;
-  for await (const chunk of source) {
-    bytes += chunk.length;
-    if (bytes > MAX_FILE_BYTES) throw new Error('Download exceeds the media size limit.');
-    yield chunk;
-  }
-}
-
-function proxyMatrix(req, res, url, upstream, elementOrigin, onResponse, issuer, clientIP) {
-  const fromElement = elementOrigin && req.headers.origin === elementOrigin;
-  if (fromElement) {
-    res.setHeader('Access-Control-Allow-Origin', elementOrigin);
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-    res.setHeader('Vary', 'Origin');
-  }
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204).end();
-    return;
-  }
+function proxyMatrix(req, res, url, upstream, { onResponse, issuer, clientIP } = {}) {
   const headers = Object.fromEntries(Object.entries(req.headers).filter(([key]) => !reserved.has(key)));
   if (isIP(clientIP ?? '')) headers['x-forwarded-for'] = clientIP;
   headers['x-forwarded-proto'] = url.protocol.slice(0, -1);
@@ -135,29 +121,15 @@ function proxyMatrix(req, res, url, upstream, elementOrigin, onResponse, issuer,
       reply.location = location.href;
     }
     if (issuer && peer.headers['set-cookie']) reply['set-cookie'] = peer.headers['set-cookie'];
-    // Matrix-origin media is always downloaded. Never render upstream media as HTML on the app origin.
-    const mediaDownload = /\/(download|thumbnail)\//.test(url.pathname);
-    if (mediaDownload) {
-      if (Number(peer.headers['content-length']) > MAX_FILE_BYTES) {
-        peer.destroy();
-        writeJson(res, { error: 'Download exceeds the media size limit.' }, 413);
-        return;
-      }
-      reply['content-type'] = 'application/octet-stream';
-      reply['content-disposition'] = 'attachment';
-      reply['content-security-policy'] = "default-src 'none'; sandbox";
-    }
     res.writeHead(peer.statusCode, reply);
-    const sending = mediaDownload ? pipeline(peer, limitMediaDownload, res) : pipeline(peer, res);
-    sending.catch(() => res.destroy());
+    pipeline(peer, res).catch(() => res.destroy());
   });
   target.setTimeout(70_000, () => target.destroy());
-  const deadline = /\/upload$/.test(url.pathname) ? setTimeout(() => target.destroy(), 90_000).unref() : undefined;
   target.on('error', () => {
     if (res.headersSent) res.destroy();
     else writeJson(res, { error: 'Local Matrix server unavailable.' }, 502);
   });
-  res.on('close', () => { clearTimeout(deadline); target.destroy(); });
+  res.on('close', () => target.destroy());
   req.pipe(target);
 }
 
@@ -166,16 +138,12 @@ export function createPilotServer({
   policy,
   upstream = new URL('http://127.0.0.1:8008'),
   matrixName = 'hexfield.local',
-  elementOrigin = 'http://127.0.0.1:8080',
   authenticate,
-  push,
   issuer,
   oidcLogout,
   publicOrigin,
   workshopOrigin = 'http://127.0.0.1:4173',
   registrationMode = 'invite',
-  federation = false,
-  mediaAuthorization,
   log = () => {},
 } = {}) {
   const rates = new Map();
@@ -239,9 +207,8 @@ export function createPilotServer({
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; frame-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'");
     try {
-      const notify = /^\/internal\/matrix-push\/([\w-]{43})$/.exec(req.url ?? '');
       if (req.url === '/internal/metrics' && req.method === 'GET' && req.socket.remoteAddress === '127.0.0.1' &&
           req.headers.host === '127.0.0.1:' + req.socket.localPort && !req.headers.origin && !req.headers['sec-fetch-site']) {
         operation = 'metrics';
@@ -250,13 +217,6 @@ export function createPilotServer({
         writeJson(res, { database: store.databaseMetrics(), storage: await store.storageMetrics(),
           process: { rssBytes: rss, heapUsedBytes: heapUsed, cpuUserMicros: user, cpuSystemMicros: system },
           pendingLogins, pendingUploads, requests: Object.fromEntries(requestMetrics) });
-        return;
-      }
-      if (push && notify && req.method === 'POST' && !req.headers.origin && !req.headers['sec-fetch-site'] &&
-          push.accepts(req.socket.remoteAddress)) {
-        operation = 'push';
-        rateLimit('matrix-push', 360);
-        writeJson(res, await push.notify(notify[1], await smallJson(req)));
         return;
       }
       const address = req.socket.localPort;
@@ -294,31 +254,29 @@ export function createPilotServer({
         reject(req.headers.origin && req.headers.origin !== origin && req.headers.origin !== issuer.origin, 403, 'Origin denied.');
         res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
         rateLimit('sso', 30);
-        proxyMatrix(req, res, url, upstream, elementOrigin, undefined, issuer, clientIP);
+        proxyMatrix(req, res, url, upstream, { issuer, clientIP });
         return;
       }
-      const matrix = /^\/_matrix\/(client|media)\//.test(path) && !/%2f|%5c/i.test(path);
-      const fromElement = matrix && elementOrigin && req.headers.origin === elementOrigin;
-      reject(req.headers.origin && req.headers.origin !== origin && !fromElement, 403, 'Origin denied.');
+      reject(req.headers.origin && req.headers.origin !== origin, 403, 'Origin denied.');
       const landingNavigation = !req.headers.origin && method === 'GET' && path === '/' && req.headers['sec-fetch-mode'] === 'navigate';
-      reject(!fromElement && !landingNavigation && ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site']), 403, 'Origin denied.');
+      reject(!landingNavigation && ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site']), 403, 'Origin denied.');
 
-      if (matrix) {
+      if (path.startsWith('/_matrix/')) {
+        const accountPath = path.replace(/^\/_matrix\/client\/v3(?=\/)/, '');
+        const accountEndpoint = accountRoutes.get(accountPath)?.includes(method) ||
+          (method === 'DELETE' && /^\/devices\/[^/]+$/.test(accountPath) && !/%2f|%5c/i.test(accountPath));
+
         reject(url.searchParams.has('access_token'), 400, 'Use the Authorization header.');
         reject(/^\/_matrix\/client\/[^/]+\/register(?:\/|$)/.test(path), 403, 'Register through HEXFIELD.');
-        if (/^\/_matrix\/client\/[^/]+\/pushers\/set$/.test(path) && method === 'POST') {
-          throw new RequestError(403, 'Set push preferences through HEXFIELD.');
-        }
-        if (/^\/_matrix\/client\/[^/]+\/account\/deactivate$/.test(path) && method === 'POST') {
+        reject(!accountEndpoint, 404, 'Account route unavailable.');
+        if (accountPath === '/account/deactivate') {
           const user = await owner(req);
-          proxyMatrix(req, res, url, upstream, elementOrigin, async code => {
+          proxyMatrix(req, res, url, upstream, { clientIP, onResponse: async code => {
             if (code >= 200 && code < 300) await store.retire(user);
-          }, undefined, clientIP);
+          } });
           return;
         }
-        reject(/\/org\.matrix\.msc2697\.v2\/dehydrated_device$|\/dehydrated_device$/.test(path) && method === 'PUT',
-          403, 'Use explicitly enrolled devices in the pilot.');
-        if (/^\/_matrix\/client\/[^/]+\/login$/.test(path) && method === 'POST') {
+        if (accountPath === '/login' && method === 'POST') {
           operation = 'login';
           rateLimit('login:' + clientIP, 20);
           reject(pendingLogins >= 20, 503, 'Sign-ins are busy. Try again.');
@@ -332,30 +290,10 @@ export function createPilotServer({
             return;
           }
           res.once('close', release);
-          proxyMatrix(req, res, url, upstream, elementOrigin, undefined, undefined, clientIP);
+          proxyMatrix(req, res, url, upstream, { clientIP });
           return;
         }
-        let releaseRejected;
-        if (method === 'GET' && /^\/_matrix\/(?:media\/[^/]+|client\/[^/]+\/media)\/(?:download|thumbnail)\//.test(path)) {
-          const user = await owner(req);
-          rateLimit('media-download:' + user, 60);
-        }
-        if (method === 'POST' || method === 'PUT') {
-          const mediaMutation = /^\/_matrix\/(?:media\/[^/]+|client\/[^/]+\/media)\/(create|upload)(?:\/|$)/.test(path);
-          const standardUpload = /^\/_matrix\/media\/(r0|v3)\/upload$/.test(path) && method === 'POST';
-          if (mediaMutation) {
-            operation = 'media_upload';
-            reject(!standardUpload, 403, 'Use a synchronous pilot attachment upload.');
-            reject(url.searchParams.has('filename') || req.headers['content-type'] !== 'application/octet-stream',
-              415, 'Send only encrypted attachment bytes and omit the filename.');
-            const user = await owner(req);
-            rateLimit('media:' + user, 15);
-            const size = integer(req.headers['content-length'] ?? null, 1, MAX_FILE_BYTES);
-            const allocation = await store.reserveMedia(user, size);
-            releaseRejected = async code => { if (code >= 400 && code < 500) await store.releaseRejectedMedia(allocation); };
-          }
-        }
-        proxyMatrix(req, res, url, upstream, elementOrigin, releaseRejected, undefined, clientIP);
+        proxyMatrix(req, res, url, upstream, { clientIP });
         return;
       }
       if (method === 'GET' && staticFiles.has(path)) {
@@ -366,8 +304,8 @@ export function createPilotServer({
         return;
       }
       if (method === 'GET' && path === '/api/policy') {
-        writeJson(res, { ...policy, matrixName, elementOrigin, workshopOrigin, registrationMode, federation,
-          embeddedWorkshop: true, pushKey: push?.publicKey, passkeyProvider: Boolean(issuer), oidcLogout });
+        writeJson(res, { ...policy, matrixName, workshopOrigin, registrationMode,
+          embeddedWorkshop: true, passkeyProvider: Boolean(issuer), oidcLogout });
         return;
       }
       if (method === 'POST' && path === '/api/register') {
@@ -391,28 +329,8 @@ export function createPilotServer({
           signal: AbortSignal.timeout(2500), redirect: 'error',
         });
         reject(!response.ok, 503, 'Matrix service unavailable.');
-        if (mediaAuthorization) {
-          const media = await fetch(new URL('/_synapse/admin/v2/users?limit=1', upstream), {
-            headers: { Authorization: mediaAuthorization }, signal: AbortSignal.timeout(2500), redirect: 'error',
-          });
-          reject(!media.ok, 503, 'Media reconciliation unavailable.');
-        }
         await store.healthy();
         writeJson(res, { status: 'ok' });
-        return;
-      }
-      if (path === '/api/push' && push) {
-        const user = await identity(req);
-        reject(!user.device_id, 403, 'An enrolled device is required.');
-        if (method === 'GET') writeJson(res, { enabled: await push.enabled(user.user_id, user.device_id) });
-        else if (method === 'PUT') {
-          rateLimit('push-setup', 25);
-          await push.enable(user.user_id, user.device_id, req.headers.authorization, await smallJson(req));
-          res.writeHead(204).end();
-        } else if (method === 'DELETE') {
-          await push.disable(user.user_id, user.device_id, req.headers.authorization);
-          res.writeHead(204).end();
-        } else throw new RequestError(405, 'Push method unavailable.');
         return;
       }
       if (method === 'POST' && path === '/api/redeem') {
@@ -425,7 +343,7 @@ export function createPilotServer({
         download(res, await store.redeem(token));
         return;
       }
-      reject(!path.startsWith('/api/'), 404, 'Page unavailable.');
+      reject(!/^\/api\/(vault|links|data|workshop)(\/|$)/.test(path), 404, 'Page unavailable.');
       rateLimit('api-ip:' + clientIP, 720);
       rateLimit('api-total', 6000);
       const user = await owner(req);
@@ -506,8 +424,6 @@ if (process.argv[1] && join(process.argv[1]) === join(import.meta.filename)) {
   if (!['closed', 'invite', 'public'].includes(registrationMode)) throw new Error('Invalid registration mode.');
   const matrixName = process.env.PILOT_MATRIX_NAME ?? 'hexfield.local';
   if (!/^[a-z0-9.-]+(?::\d{1,5})?$/.test(matrixName)) throw new Error('Configure a valid Matrix server name.');
-  const federation = process.env.PILOT_FEDERATION === '1';
-  const mediaAuthorization = process.env.PILOT_MEDIA_ADMIN_TOKEN && 'Bearer ' + process.env.PILOT_MEDIA_ADMIN_TOKEN;
   const log = (event, details) => console.log(JSON.stringify({ event, ...details }));
   const dbURL = process.env.PILOT_GATEWAY_DATABASE_URL;
   const publicOrigin = process.env.PILOT_PUBLIC_ORIGIN && new URL(process.env.PILOT_PUBLIC_ORIGIN);
@@ -518,8 +434,8 @@ if (process.argv[1] && join(process.argv[1]) === join(import.meta.filename)) {
   if (workshop && (workshop.protocol !== 'https:' || workshop.username || workshop.password || workshop.search || workshop.hash ||
       !/^(?:\/[A-Za-z0-9_-]+)*\/?$/.test(workshop.pathname))) throw new Error('Configure an HTTPS workshop URL.');
   const workshopOrigin = (workshop?.href ?? (publicOrigin ? publicOrigin.origin + '/workshop' : undefined))?.replace(/\/$/, '');
-  if (production && (!publicOrigin || !dbURL || !mediaAuthorization || !process.env.PILOT_ACCOUNT_LIFECYCLE || matrixName === 'hexfield.local')) {
-    throw new Error('Production requires an HTTPS origin, Matrix name, PostgreSQL, media reconciliation and an account lifecycle directory.');
+  if (production && (!publicOrigin || !dbURL || !process.env.PILOT_ACCOUNT_LIFECYCLE || matrixName === 'hexfield.local')) {
+    throw new Error('Production requires an HTTPS origin, Matrix name, PostgreSQL and an account lifecycle directory.');
   }
   const policy = loadPolicy();
   const store = dbURL ? await openPostgresStore(dbURL, policy) : openStore(process.env.PILOT_DB ?? join(import.meta.dirname, 'pilot.sqlite'), policy);
@@ -538,18 +454,7 @@ if (process.argv[1] && join(process.argv[1]) === join(import.meta.filename)) {
   }, 2000).unref();
   const upstream = new URL(process.env.PILOT_UPSTREAM ?? 'http://127.0.0.1:8008');
   if (upstream.origin !== 'http://127.0.0.1:8008') throw new Error('Configure Synapse on the private loopback listener.');
-  let mediaWork;
-  const media = mediaAuthorization && setInterval(() => {
-    if (!mediaWork) mediaWork = reconcileMedia(store, upstream, mediaAuthorization, log)
-      .catch(() => log('media_reconciliation_failed')).finally(() => { mediaWork = undefined; });
-  }, 60_000).unref();
   const port = Number(process.env.PILOT_PORT ?? 4174);
-  const subject = process.env.PILOT_PUSH_SUBJECT;
-  const push = subject && createPushService({
-    store, upstream, subject, keys: await loadVapid(process.env.PILOT_VAPID_FILE ?? join(import.meta.dirname, 'vapid.json')),
-    synapseAddress: '127.0.0.1',
-    callbackRoot: 'http://127.0.0.1:' + port + '/internal/matrix-push/',
-  });
   const issuer = process.env.PILOT_OIDC_ISSUER ? new URL(process.env.PILOT_OIDC_ISSUER) : undefined;
   if (issuer && (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.hash || issuer.search)) {
     throw new Error('Configure an HTTPS OpenID Connect issuer.');
@@ -562,13 +467,12 @@ if (process.argv[1] && join(process.argv[1]) === join(import.meta.filename)) {
     oidcLogout.searchParams.set('client_id', process.env.PILOT_OIDC_CLIENT_ID);
     oidcLogout.searchParams.set('post_logout_redirect_uri', publicOrigin.origin + '/');
   }
-  const server = createPilotServer({ store, policy, upstream, push, issuer, oidcLogout, matrixName, publicOrigin, workshopOrigin,
-    registrationMode, federation, mediaAuthorization, ...(production && { elementOrigin: '', log }) });
+  const server = createPilotServer({ store, policy, upstream, issuer, oidcLogout, matrixName, publicOrigin, workshopOrigin,
+    registrationMode, ...(production && { log }) });
   server.listen(port, '127.0.0.1', () => log('gateway_listening', { port: server.address().port }));
   function shutdown() {
     clearInterval(cleanup);
     clearInterval(lifecycle);
-    clearInterval(media);
     server.close(() => { void store.close().catch(() => { process.exitCode = 1; }); });
     setTimeout(() => server.closeAllConnections(), 10_000).unref();
   }

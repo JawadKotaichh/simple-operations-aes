@@ -62,22 +62,6 @@ test('hosted links expire, revoke, enforce limits and retain bounded access hist
   }
 });
 
-test('Matrix media and Vault share an account budget without mixing ownership', async () => {
-  const store = openStore(':memory:', { ...loadPolicy({}), quotaBytes: 10 });
-  try {
-    const allocation = await store.reserveMedia(alice, 7);
-    await assert.rejects(() => store.createLink(alice, encode('four'), 1, null), { status: 413 });
-    await assert.doesNotReject(() => store.write(bob, { kind: 'package', payload: encode('other') }));
-    await store.clear(alice);
-    assert.equal(await store.usage(alice), 7);
-    await store.releaseRejectedMedia(allocation);
-    assert.equal(await store.usage(alice), 0);
-    assert.equal(await store.usage(bob), 5);
-  } finally {
-    await store.close();
-  }
-});
-
 test('HTTP Vault and sharing enforce account identity and transfer valid ciphertext only', async () => {
   const policy = loadPolicy({});
   const store = openStore(':memory:', policy);

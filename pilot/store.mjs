@@ -32,18 +32,7 @@ const schema = `
       link TEXT NOT NULL REFERENCES links (id) ON DELETE CASCADE, accessed INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS accesses_link ON accesses (link, accessed);
-    CREATE TABLE IF NOT EXISTS media_allocations (
-      id TEXT PRIMARY KEY, owner TEXT NOT NULL, bytes INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS media_allocations_owner ON media_allocations (owner);
-    CREATE TABLE IF NOT EXISTS media_pending (
-      id TEXT PRIMARY KEY REFERENCES media_allocations (id) ON DELETE CASCADE, started INTEGER NOT NULL
-    );
     CREATE TABLE IF NOT EXISTS retired_accounts (owner TEXT PRIMARY KEY);
-    CREATE TABLE IF NOT EXISTS push_subscriptions (
-      owner TEXT NOT NULL, device TEXT NOT NULL, id TEXT UNIQUE NOT NULL, subscription TEXT NOT NULL,
-      PRIMARY KEY(owner, device)
-    );
   `;
 
 export function openStore(path, policy, now = Date.now) {
@@ -66,9 +55,8 @@ function storeFor(db, policy, now) {
       return (await get(`
         SELECT CAST(coalesce((SELECT sum(length(v.payload)) FROM versions v
           JOIN records r ON r.id = v.id WHERE r.owner = ?), 0)
-        + coalesce((SELECT sum(length(payload)) FROM links WHERE owner = ?), 0)
-        + coalesce((SELECT sum(bytes) FROM media_allocations WHERE owner = ?), 0) AS BIGINT) AS bytes
-      `, owner, owner, owner)).bytes;
+        + coalesce((SELECT sum(length(payload)) FROM links WHERE owner = ?), 0) AS BIGINT) AS bytes
+      `, owner, owner)).bytes;
     }
     async function requireSpace(owner, bytes) {
       if (await retired(owner)) throw new RequestError(403, 'This account was deleted.');
@@ -86,58 +74,16 @@ function storeFor(db, policy, now) {
       healthy: () => get('SELECT 1'),
       storageMetrics: () => get(`SELECT
         CAST(coalesce((SELECT sum(length(payload)) FROM versions), 0) AS BIGINT) AS vault_bytes,
-        CAST(coalesce((SELECT sum(length(payload)) FROM links), 0) AS BIGINT) AS share_bytes,
-        CAST(coalesce((SELECT sum(bytes) FROM media_allocations), 0) AS BIGINT) AS reserved_media_bytes,
-        (SELECT count(*) FROM media_pending) AS pending_media_allocations`),
+        CAST(coalesce((SELECT sum(length(payload)) FROM links), 0) AS BIGINT) AS share_bytes`),
       sweep: () => sweep(now()),
       usage,
       retired,
       workshop,
-      pushForDevice: (owner, device) => get('SELECT id, subscription FROM push_subscriptions WHERE owner = ? AND device = ?', owner, device),
-      pushById: id => get('SELECT subscription FROM push_subscriptions WHERE id = ?', id),
-      async savePush(owner, device, id, subscription) {
-        if (await retired(owner)) throw new RequestError(403, 'This account was deleted.');
-        await run('INSERT INTO push_subscriptions VALUES (?, ?, ?, ?) ON CONFLICT(owner, device) DO UPDATE SET subscription = excluded.subscription',
-          owner, device, id, subscription);
-      },
-      async removePush(id, subscription) {
-        const deleted = subscription === undefined ? await run('DELETE FROM push_subscriptions WHERE id = ?', id) :
-          await run('DELETE FROM push_subscriptions WHERE id = ? AND subscription = ?', id, subscription);
-        return Boolean(deleted.changes);
-      },
       async retire(owner) {
         await run('INSERT INTO retired_accounts VALUES (?) ON CONFLICT DO NOTHING', digest(owner));
         await run('DELETE FROM retired_accounts WHERE owner = ?', owner);
         await run('DELETE FROM records WHERE owner = ?', owner);
         await run('DELETE FROM links WHERE owner = ?', owner);
-        await run('DELETE FROM media_allocations WHERE owner = ?', owner);
-        await run('DELETE FROM push_subscriptions WHERE owner = ?', owner);
-      },
-      async reserveMedia(owner, bytes) {
-        await sweep(now());
-        await requireSpace(owner, bytes);
-        const id = randomUUID();
-        await run('INSERT INTO media_allocations VALUES (?, ?, ?)', id, owner, bytes);
-        await run('INSERT INTO media_pending VALUES (?, ?)', id, now());
-        return id;
-      },
-      async releaseRejectedMedia(id) {
-        await run('DELETE FROM media_allocations WHERE id = ?', id);
-      },
-      mediaOwners: () => all('SELECT DISTINCT owner FROM media_allocations ORDER BY owner'),
-      async mediaSnapshot(owner) {
-        const rows = await all(`SELECT a.id, p.started FROM media_allocations a
-          LEFT JOIN media_pending p ON p.id = a.id WHERE a.owner = ? ORDER BY a.id`, owner);
-        if (rows.some(row => row.started !== null && row.started > now() - 300_000)) return null;
-        return rows.map(row => row.id);
-      },
-      async reconcileMedia(owner, snapshot, bytes) {
-        if (await retired(owner)) return false;
-        const rows = await all('SELECT id FROM media_allocations WHERE owner = ? ORDER BY id', owner);
-        if (JSON.stringify(rows.map(row => row.id)) !== JSON.stringify(snapshot)) return false;
-        await run('DELETE FROM media_allocations WHERE owner = ?', owner);
-        if (bytes) await run('INSERT INTO media_allocations VALUES (?, ?, ?)', randomUUID(), owner, bytes);
-        return true;
       },
       list: owner => all('SELECT id, kind, revision, updated FROM records WHERE owner = ? ORDER BY updated DESC, id', owner),
       async versions(owner, id) {

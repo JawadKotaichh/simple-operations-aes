@@ -104,7 +104,7 @@ jobs:
           assert.ok(record);
           const packageReply = await fetch('http://127.0.0.1:4174/api/vault/' + record.id, { headers });
           const entries = await openPackage(await packageReply.text(), '00112233445566778899AABBCCDDEEFF');
-          assert.equal(Buffer.from(entries[0].bytes).toString(), 'synthetic attachment bytes');
+          assert.equal(Buffer.from(entries[0].bytes).toString(), 'synthetic Vault restore');
           JS
 
   browser:
@@ -156,8 +156,6 @@ jobs:
         run: bash scripts/deploy/test-postgres-stack.sh
         env:
           HEXFIELD_TEST_LOG_DIR: ${{ runner.temp }}/hexfield-native-logs
-      - name: Verify private-room federation between two Synapse servers
-        run: bash scripts/deploy/test-federation.sh
       - name: Audit the installed Python dependencies
         run: |
           pilot/.venv/bin/python -m pip freeze > "$RUNNER_TEMP/synapse-requirements.txt"

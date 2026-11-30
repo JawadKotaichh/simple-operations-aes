@@ -8,10 +8,7 @@ const tables = {
   versions: ['id', 'revision', 'payload', 'replaced'],
   links: ['id', 'owner', 'token_digest', 'payload', 'expires', 'max_requests', 'requests', 'revoked'],
   accesses: ['link', 'accessed'],
-  media_allocations: ['id', 'owner', 'bytes'],
-  media_pending: ['id', 'started'],
   retired_accounts: ['owner'],
-  push_subscriptions: ['owner', 'device', 'id', 'subscription'],
 };
 
 const source = process.argv[2];
@@ -31,7 +28,6 @@ try {
   }
   const counts = {};
   for (const [table, columns] of Object.entries(tables)) {
-    if (table === 'media_pending' && !sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'media_pending'").get()) continue;
     const names = columns.join(', ');
     const parameters = columns.map((_, index) => '$' + (index + 1)).join(', ');
     const rows = sqlite.prepare(`SELECT ${names} FROM ${table}${table === 'accesses' ? ' ORDER BY rowid' : ''}`).iterate();

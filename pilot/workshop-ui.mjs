@@ -227,7 +227,7 @@ export function setupWorkshopSync(getClient, preferences, notice, policy) {
     const external = location.hash === '#workshop';
     if (external && (!window.opener || window.opener.closed)) fail('The Workshop tab is unavailable. Reopen it or use the embedded Workshop from the workspace home.');
     if (!external && !policy.embeddedWorkshop) fail('Open the connected workspace from the offline workshop.');
-    if (!WORKSHOP_CATEGORIES.some(kind => preferences().sync[kind])) fail('Enable a Workshop category in Account and privacy.');
+    if (!WORKSHOP_CATEGORIES.some(kind => preferences().sync[kind])) fail('Enable a Workshop category in Account.');
     const secret = field(form, 'secret').value;
     if (secret.length < 12) fail('Use a passphrase of at least 12 characters.');
     stop();

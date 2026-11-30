@@ -8,7 +8,7 @@
 - `npm run test:connected-ui` after the Connected build for sign-in validation, account disclosures, responsive panels and accessibility. Authenticated layouts use fixture visibility; real account behavior remains in the `p2-*` suites.
 - `node scripts/p2-registration.mjs`, `node scripts/p2-browser.mjs`, `node scripts/p2-workshop.mjs` and `node scripts/p2-load.mjs` against a local Synapse stack and disposable accounts. See [Connected setup](pilot/README.md) for browser and credential settings.
 - `bash scripts/deploy/test-gateway-restore.sh` on Linux with native PostgreSQL and age for cross-pool concurrency, SQLite import and encrypted restore. See [deployment verification](docs/PRODUCTION_DEPLOYMENT.md) for Caddy and systemd checks.
-- `bash scripts/deploy/test-postgres-stack.sh` for the native browser and full local restore suite, and `bash scripts/deploy/test-federation.sh` for a two-homeserver TLS test. Both need the native Synapse virtual environment.
+- `bash scripts/deploy/test-postgres-stack.sh` for the native browser and full local restore suite. It needs the native Synapse virtual environment.
 - `npm audit --audit-level=high` and `npm --prefix pilot audit --audit-level=high` for the npm dependency trees.
 
 The [mobile](docs/MOBILE_ACCEPTANCE.md), [accessibility](docs/ACCESSIBILITY_ACCEPTANCE.md) and [novice usability](docs/NOVICE_USABILITY_TESTING.md) protocols describe manual evidence to collect.

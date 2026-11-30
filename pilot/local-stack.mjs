@@ -22,7 +22,6 @@ const env = {
   PILOT_PORT: '4174',
   PILOT_UPSTREAM: upstream,
   PILOT_DB: join(data, 'pilot.sqlite'),
-  PILOT_VAPID_FILE: join(data, 'vapid.json'),
   PILOT_SYNAPSE_DATA: dirname(config),
   PILOT_ACCOUNT_LIFECYCLE: join(data, 'account-lifecycle'),
   PYTHONPATH: join(pilot, 'synapse'),

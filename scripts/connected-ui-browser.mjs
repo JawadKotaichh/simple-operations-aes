@@ -53,7 +53,7 @@ try {
     document.querySelector('#signin').hidden = true;
     document.querySelector('#workspace').hidden = false;
   });
-  for (const panel of ['messenger', 'vault', 'shares', 'account']) {
+  for (const panel of ['vault', 'shares', 'account']) {
     await page.evaluate(id => {
       for (const control of document.querySelectorAll('nav [data-page]')) {
         control.setAttribute('aria-pressed', String(control.dataset.page === id));
@@ -62,7 +62,6 @@ try {
     }, panel);
     if (panel === 'account') {
       assert.equal(await page.locator('#change-password').isVisible(), false);
-      assert.equal(await page.locator('#restore-recovery').isVisible(), false);
     }
     await audit(panel);
     await page.screenshot({ path: join(tmpdir(), `hexfield-connected-${panel}.png`) });

@@ -14,9 +14,4 @@ class SynapseCompatibility:
 
     def __init__(self, api):
         require_supported_synapse()
-        store = api._hs.get_datastores().main
-        repository = api._hs.get_media_repository()
-        self.devices = store.get_devices_by_user
-        self.is_erased = store.is_user_erased
-        self.local_media = store.get_local_media_by_user_paginate
-        self.delete_local_media = repository.delete_local_media_ids
+        self.devices = api._hs.get_datastores().main.get_devices_by_user

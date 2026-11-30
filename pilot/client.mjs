@@ -1,20 +1,13 @@
-import { createClient } from 'matrix-js-sdk';
-import { CryptoEvent, OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api/index.js';
-import { initAsync } from '@matrix-org/matrix-sdk-crypto-wasm';
 import { api, setupStorage } from './storage-ui.mjs';
-import { setupMessenger } from './messenger.mjs';
 import { setupAccount } from './account.mjs';
 import { setupWorkshopSync } from './workshop-ui.mjs';
-import { setupPush } from './push-ui.mjs';
 import { setupProtectShare } from './protect-share.mjs';
 import { byId, click, element, fail, field, status, submit } from './ui.mjs';
+import { accountRequest, accountSession } from './session.mjs';
 import { VAULT_CHANNEL, WORKSHOP_CHANNEL } from '../src/workshop-sync.js';
 
 const sessionKey = 'hexfield.pilot.session';
-const sas = 'm.sas.v1';
-const noticeTypes = ['message', 'attachment', 'link', 'sync', 'security'];
-const noop = () => {};
-const logger = { trace: noop, debug: noop, info: noop, warn: noop, error: noop, getChild: () => logger };
+const noticeTypes = ['link', 'sync'];
 
 async function boot() {
   const token = /^#share=([\w-]{43})$/.exec(location.hash)?.[1];
@@ -37,12 +30,10 @@ async function boot() {
       kind: 'preferences', action: 'read' }, new URL(policy.workshopOrigin, location.origin).origin);
   }
   let client;
-  let recoveryBytes;
-  let secretKeyId;
   let releaseLock;
   let session;
   const getClient = () => client;
-  const initialPreferences = () => ({ notifications: false, notice: {}, receipts: false, drafts: false, sync: {} });
+  const initialPreferences = () => ({ notifications: false, notice: {}, sync: {} });
   let preferences = initialPreferences();
   const getPreferences = () => preferences;
   const seen = new Set();
@@ -55,20 +46,6 @@ async function boot() {
     list.prepend(element('li', text));
     if (list.children.length > 25) list.lastChild.remove();
   }
-
-  function forgetRecovery() {
-    recoveryBytes?.fill(0);
-    recoveryBytes = undefined;
-    secretKeyId = undefined;
-  }
-  const recovery = {
-    set(bytes) {
-      forgetRecovery();
-      // The SDK's generated key remains usable for the duration of its own operation.
-      recoveryBytes = bytes.slice();
-    },
-    forget: forgetRecovery,
-  };
 
   const storage = setupStorage(getClient, policy, getPreferences, notice);
   const embedded = byId('workshop-inline').querySelector('iframe');
@@ -92,14 +69,12 @@ async function boot() {
     } finally { vaultCopyPending = false; port.close(); }
   });
   const workshop = setupWorkshopSync(getClient, getPreferences, notice, policy);
-  const push = setupPush(policy, getClient);
-  const account = setupAccount(getClient, recovery, storage, policy, async user => {
+  const account = setupAccount(getClient, storage, policy, async user => {
     try { localStorage.removeItem('hexfield.pilot.preferences.' + user); } catch { /* Browser storage can be unavailable. */ }
     await disconnect(false);
     status('Account deactivated. Hosted Vault records and share links were removed.');
   });
-  const messenger = setupMessenger(getClient, policy, getPreferences, account.verify, notice);
-  const protectShare = setupProtectShare(getClient, messenger, storage, showPage, new URL(policy.workshopOrigin, location.origin).origin);
+  const protectShare = setupProtectShare(getClient, storage, showPage, new URL(policy.workshopOrigin, location.origin).origin);
 
   function showPage(id, focus = false) {
     for (const control of byId('workspace').querySelectorAll('nav [data-page]')) {
@@ -109,7 +84,7 @@ async function boot() {
     if (focus) byId(id + '-heading').focus();
     if (id === 'vault') void storage.refreshVault().catch(() => status('Cloud Vault unavailable.'));
     if (id === 'shares') void storage.refreshLinks().catch(() => status('Secure Links unavailable.'));
-    if (id === 'account') void account.refresh().catch(() => status('Device or backup information unavailable.'));
+    if (id === 'account') void account.refresh().catch(() => status('Device information unavailable.'));
   }
 
   for (const control of byId('workspace').querySelectorAll('nav [data-page]')) {
@@ -122,8 +97,6 @@ async function boot() {
       const value = JSON.parse(localStorage.getItem('hexfield.pilot.preferences.' + id));
       preferences.notifications = value?.notifications === true;
       for (const type of noticeTypes) preferences.notice[type] = value?.notice?.[type] !== false;
-      preferences.receipts = value?.receipts === true;
-      preferences.drafts = value?.drafts === true;
       for (const name of ['package', 'experiment', 'progress', 'preferences']) preferences.sync[name] = value?.sync?.[name] === true;
     } catch { /* Browser storage is optional for preferences. */ }
     byId('notifications').checked = preferences.notifications;
@@ -131,12 +104,10 @@ async function boot() {
       control.checked = preferences.notice[control.dataset.notice] !== false;
       control.disabled = !preferences.notifications;
     }
-    byId('receipts').checked = preferences.receipts;
-    byId('drafts').checked = preferences.drafts;
     for (const checkbox of document.querySelectorAll('[data-sync]')) checkbox.checked = preferences.sync[checkbox.dataset.sync];
   }
 
-  for (const checkbox of document.querySelectorAll('#notifications, #receipts, #drafts, [data-sync], [data-notice]')) {
+  for (const checkbox of document.querySelectorAll('#notifications, [data-sync], [data-notice]')) {
     checkbox.addEventListener('change', () => {
       if (checkbox.dataset.sync) preferences.sync[checkbox.dataset.sync] = checkbox.checked;
       else if (checkbox.dataset.notice) preferences.notice[checkbox.dataset.notice] = checkbox.checked;
@@ -148,13 +119,12 @@ async function boot() {
         localStorage.setItem('hexfield.pilot.preferences.' + client.getUserId(), JSON.stringify(preferences));
       } catch { status('Preferences apply until this tab closes.'); }
       if (checkbox.dataset.sync) workshop.refresh();
-      if (checkbox.id === 'drafts') void messenger.draftPreference(client).catch(() => status('Local draft storage is unavailable.'));
     });
   }
   click('clear-activity', () => byId('activity').replaceChildren());
 
   function acquireTab() {
-    if (!navigator.locks) fail('Web Locks are required for the pilot crypto store.');
+    if (!navigator.locks) fail('Web Locks are required for the connected workspace.');
     return new Promise((resolve, reject) => {
       void navigator.locks.request('hexfield.pilot.crypto', { ifAvailable: true }, lock => {
         if (!lock) {
@@ -173,85 +143,42 @@ async function boot() {
     if (typeof result.user_id !== 'string' || !result.user_id.endsWith(':' + policy.matrixName) ||
         !/^[\w-]{1,128}$/.test(result.device_id) || typeof result.access_token !== 'string') fail('Invalid local Matrix session.');
     session = result;
-    const next = createClient({
-      baseUrl: location.origin,
-      accessToken: result.access_token,
-      userId: result.user_id,
-      deviceId: result.device_id,
-      logger,
-      verificationMethods: [sas],
-      cryptoCallbacks: {
-        cacheSecretStorageKey: (keyId, _description, key) => {
-          recovery.set(key);
-          secretKeyId = keyId;
-        },
-        getSecretStorageKey: async ({ keys }) => {
-          if (!recoveryBytes) return null;
-          const id = secretKeyId ?? await next.secretStorage.getDefaultKeyId();
-          return id && Object.hasOwn(keys, id) && recoveryBytes ? [id, recoveryBytes.slice()] : null;
-        },
-      },
-    });
-    try {
-      await initAsync(new URL('/matrix_sdk_crypto_wasm_bg.wasm', location.origin));
-      await next.initRustCrypto({ cryptoDatabasePrefix: 'hexfield-pilot:' + result.user_id + ':' + result.device_id });
-      const crypto = next.getCrypto();
-      crypto.setDeviceIsolationMode(new OnlySignedDevicesIsolationMode());
-      client = next;
-      messenger.attach(next);
-      next.on(CryptoEvent.VerificationRequestReceived, account.verify);
-      next.on(CryptoEvent.UserTrustStatusChanged, (id, trust) => {
-        if (getClient() !== next) return;
-        messenger.trustChanged();
-        protectShare.refreshRooms();
-        if (trust?.needsUserApproval) notice('security', 'A verified identity changed. Review it before sending.');
-        if (!byId('account').hidden) void account.refresh().catch(() => {});
-      });
-      next.on('sync', state => {
-        if (getClient() !== next) return;
-        const badge = byId('connection');
-        badge.textContent = ['PREPARED', 'SYNCING'].includes(state) ? 'Matrix connected' :
-          'Matrix sync: ' + state.toLowerCase();
-        protectShare.refreshRooms();
-      });
-      next.on('Session.logged_out', () => {
-        if (getClient() === next) void disconnect(false).then(() => status('This Matrix session expired or was revoked.'));
-      });
-      await next.startClient({ initialSyncLimit: 40 });
-      try { sessionStorage.setItem(sessionKey, JSON.stringify(result)); } catch { /* Session can remain in memory. */ }
-      loadPreferences(result.user_id);
-      byId('signin').hidden = true;
-      byId('workspace').hidden = false;
-      const fromWorkshop = location.hash === '#workshop' && window.opener;
-      showPage(fromWorkshop ? 'vault' : 'messenger');
-      byId('workshop-sync-panel').open = Boolean(fromWorkshop);
-      protectShare.show();
-      status('Signed in. Verify this device and recipients before sending.');
-    } catch (error) {
-      next.stopClient();
-      if (getClient() === next) client = undefined;
-      throw error;
-    }
+    const next = accountSession(result);
+    const identity = await next.whoami();
+    if (identity.user_id !== result.user_id || identity.device_id !== result.device_id) fail('Invalid local account session.');
+    client = next;
+    byId('connection').textContent = 'Matrix connected';
+    try { sessionStorage.setItem(sessionKey, JSON.stringify(result)); } catch { /* Session can remain in memory. */ }
+    loadPreferences(result.user_id);
+    byId('signin').hidden = true;
+    byId('workspace').hidden = false;
+    showPage('vault');
+    byId('workshop-sync-panel').open = location.hash === '#workshop' && Boolean(window.opener);
+    protectShare.show();
+    status('Signed in to the connected workspace.');
   }
+
+  window.addEventListener('hexfield-session-expired', event => {
+    if (client && event.detail === client.getAccessToken()) {
+      void disconnect(false).then(() => status('This session expired or was revoked.'));
+    }
+  });
 
   async function disconnect(remote) {
     const previous = client;
     if (!previous) return;
     workshop.stop();
     if (remote) {
-      await push.disable?.(previous).catch(() => {});
-      await previous.logout();
+      try { await previous.logout(); }
+      catch (error) { if (error.data?.errcode !== 'M_UNKNOWN_TOKEN') throw error; }
+      if (client !== previous) return;
     }
     client = undefined;
-    previous.stopClient();
     byId('workspace').hidden = true;
     byId('signin').hidden = false;
     byId('connection').textContent = '';
-    forgetRecovery();
     sessionStorage.removeItem(sessionKey);
     account.clear();
-    messenger.clear();
-    const localCleanup = messenger.clearLocal(previous).catch(() => false);
     protectShare.clear();
     storage.clear();
     byId('activity').replaceChildren();
@@ -259,16 +186,9 @@ async function boot() {
     session = undefined;
     releaseLock?.();
     releaseLock = undefined;
-    try {
-      await previous.clearStores({ cryptoDatabasePrefix: 'hexfield-pilot:' + previous.getUserId() + ':' + previous.getDeviceId() });
-    } catch {
-      status('Signed out. Browser key storage cleanup failed.');
-      return;
-    }
-    status(await localCleanup === false ? 'Signed out. Local message cleanup failed.' : 'Signed out of this Matrix session.');
+    status('Signed out of this Matrix session.');
   }
 
-  const starter = () => createClient({ baseUrl: location.origin, logger });
   const params = new URL(location.href).searchParams;
   let ssoToken;
   if (params.has('loginToken')) {
@@ -285,7 +205,8 @@ async function boot() {
       event.preventDefault();
       const state = crypto.randomUUID().replaceAll('-', '');
       sessionStorage.setItem('hexfield.pilot.sso', state + ':' + (location.hash === '#workshop' ? 'workshop' : ''));
-      location.assign(starter().getSsoLoginUrl(location.origin + '/?sso=' + state, 'sso', 'oidc-hexfield'));
+      const query = new URLSearchParams({ redirectUrl: location.origin + '/?sso=' + state });
+      location.assign('/_matrix/client/v3/login/sso/redirect/oidc-hexfield?' + query);
     });
     byId('passkey-signin').hidden = false;
   }
@@ -295,18 +216,17 @@ async function boot() {
     field(form, 'password').value = '';
     const username = field(form, 'username').value.trim();
     const device = field(form, 'device').value.trim();
-    const login = starter();
     try {
-      const result = await login.loginRequest({
+      const result = await accountRequest('/login', { method: 'POST', payload: {
         type: 'm.login.password',
         identifier: { type: 'm.id.user', user: username },
         password,
         initial_device_display_name: device,
-      });
+      } });
       await connect(result);
     } catch (error) {
       if (session) {
-        await createClient({ baseUrl: location.origin, accessToken: session.access_token }).logout().catch(() => {});
+        await accountSession(session).logout().catch(() => {});
         session = undefined;
       }
       releaseLock?.();
@@ -343,7 +263,7 @@ async function boot() {
       const login = byId('login');
       field(login, 'username').value = username;
       field(login, 'password').focus();
-      status('Account created. Sign in to enroll this browser, then set up encrypted recovery in Account and privacy.');
+      status('Account created. Sign in to enroll this browser, then manage your sessions in Account.');
     });
   }
   click('logout', () => disconnect(true));
@@ -361,7 +281,7 @@ async function boot() {
   if (ssoToken && policy.passkeyProvider) {
     try {
       await acquireTab();
-      await connect(await starter().loginRequest({ type: 'm.login.token', token: ssoToken, initial_device_display_name: 'HEXFIELD browser' }));
+      await connect(await accountRequest('/login', { method: 'POST', payload: { type: 'm.login.token', token: ssoToken, initial_device_display_name: 'HEXFIELD browser' } }));
     } catch {
       releaseLock?.();
       releaseLock = undefined;

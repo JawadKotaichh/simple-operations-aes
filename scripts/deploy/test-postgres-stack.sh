@@ -53,7 +53,7 @@ node scripts/p2-registration.mjs
 node scripts/p2-load.mjs | tee "$logs/load.json"
 node scripts/p2-browser.mjs
 "$register" -c "$PILOT_DATA/synapse/homeserver.yaml" --no-admin -u native-sync -p synthetic-native-sync http://127.0.0.1:8008
-PILOT_TEST_ALICE=native-sync PILOT_TEST_ALICE_PASSWORD=synthetic-native-sync PILOT_TEST_MEDIA_ERASURE=1 node scripts/p2-workshop.mjs
+PILOT_TEST_ALICE=native-sync PILOT_TEST_ALICE_PASSWORD=synthetic-native-sync node scripts/p2-workshop.mjs
 
 export HEXFIELD_RESTORE_FIXTURE=$test_dir/expected.json
 node scripts/deploy/verify-stack-restore.mjs write

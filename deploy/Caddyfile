@@ -6,7 +6,6 @@
 	handle @private {
 		respond 404
 	}
-	import /etc/caddy/hexfield.d/*.caddy
 	handle {
 		reverse_proxy 127.0.0.1:4174 {
 			header_up X-Real-IP {remote_host}

@@ -123,7 +123,7 @@ export function setupStorage(getClient, policy, preferences, notice) {
   submit('vault-upload', async form => {
     if (conflict) fail('Resolve the current revision conflict before uploading another record.');
     const kind = field(form, 'kind').value;
-    if (!preferences().sync[kind]) fail('Enable this category in Account and privacy before uploading.');
+    if (!preferences().sync[kind]) fail('Enable this category in Account before uploading.');
     const file = field(form, 'file').files[0];
     const record = records.find(item => item.id === field(form, 'record').value);
     const password = field(form, 'password').value;
@@ -223,7 +223,7 @@ export function setupStorage(getClient, policy, preferences, notice) {
   return {
     async copySelectedPackage(file) {
       const client = getClient();
-      if (!client || !preferences().sync.package) fail('Enable AESX package uploads in Account and privacy.');
+      if (!client || !preferences().sync.package) fail('Enable AESX package uploads in Account.');
       const payload = await aesxFile(file);
       if (client !== getClient() || !preferences().sync.package) fail('Sign in and enable AESX package uploads.');
       await save('package', payload);

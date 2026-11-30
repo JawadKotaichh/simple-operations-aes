@@ -1,18 +1,18 @@
 # Engineering decisions
 
 - Use GitHub Pages for the static Workshop and a native Linux gateway and Synapse behind Caddy. Keep SQLite for development and independent PostgreSQL databases in production.
-- Use Synapse invitation tokens by default. Public password registration and federation require deployment configuration. Link OIDC accounts explicitly when invitation-only mode is active.
+- Use Synapse invitation tokens by default. Public password registration require deployment configuration. Link OIDC accounts explicitly when invitation-only mode is active.
 - Keep AESX v1. Read file bundles sequentially and validate v1 on representative low-memory devices before raising limits or specifying a new format.
 
 - Vault and protected-key bulk removal targets the IDs known to the confirming tab, including Vault entries hidden by filters; records subsequently saved elsewhere are preserved. A refresh failure after a committed mutation is reported separately from transaction failure.
 
 - The static Workshop is public. A production Connected deployment, purchases and domain changes require separate approval.
 - Track engineering verification separately from physical-device usability, independent security and AESX compatibility acceptance.
-- The local Matrix pilot's approved provisional limits are configurable: 5 trusted devices per account, 25 group participants, 30-day server ciphertext retention, 250 MiB per account, 24-hour default and 7-day maximum sharing-link lifetime, and 7-day minimal share-access record retention. Actual enforcement and retention deletion must be tested, not presumed.
+- The local Matrix pilot's approved provisional limits are configurable: 5 enrolled devices per account, 30-day Vault revision retention, 250 MiB per account, 24-hour default and 7-day maximum sharing-link lifetime, and 7-day minimal share-access record retention. Tests verify quota enforcement and retention.
 
 - Academic AES is table-driven and isolated from practical encryption. Practical preview uses Web Crypto; see docs/decisions/aesx-v1-proposal.md.
 - AESX v1 is approved for local validation. The writer emits canonical headers and the reader accepts equivalent field order/whitespace with duplicate and unsupported field rejection. Password work and file limits remain provisional pending acceptance evidence.
-- Connected uses Matrix with Rust/WASM crypto. Native test deployments exercise Synapse 1.166.0, Element interoperability and TLS federation.
+- Connected uses private Synapse 1.166.0 for authentication and device sessions.
 - Recovery is via a trusted device or user-held secret. Public deployment, spending and production claims need separate user approval.
 - Current implementation uses Node and browser JavaScript. Its baseline and security boundaries are described under docs/decisions.
 - Protected Key Center storage uses the provisional password AESX profile with an independently random content key and is explicit opt-in. The key label remains visible locally. Password or all recovery copies lost means the protected key cannot be recovered.

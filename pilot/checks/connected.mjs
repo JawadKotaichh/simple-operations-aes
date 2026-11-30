@@ -1,17 +1,11 @@
 import assert from 'node:assert/strict';
-import { generateVAPIDKeys } from 'web-push';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import { workshopValue } from '../../src/workshop-sync.js';
-import { createPushService, loadVapid, validateSubscription } from '../push.mjs';
 import { createPilotServer } from '../server.mjs';
 import { openStore, RequestError } from '../store.mjs';
 import { loadPolicy } from '../policy.mjs';
-import { reconcileMedia } from '../media-reconciliation.mjs';
 
 const owner = '@alice:hexfield.local';
 const other = '@bob:hexfield.local';
@@ -38,13 +32,11 @@ test('Workshop compares record identity and version; retirement clears and block
     await assert.rejects(() => store.write(owner, { expected: 1, expectedId: 'wrong-id', kind: 'workshop-progress', payload: bytes }), { status: 409 });
     assert.equal((await store.write(owner, { expected: 1, expectedId: record.id, kind: 'workshop-progress', payload: bytes })).revision, 2);
     const share = await store.createLink(owner, bytes, 1, null);
-    await store.savePush(owner, 'DEVICE', 'subscription-id', 'test-subscription');
     await store.retire(owner);
     await store.retire(owner);
     assert.equal(await store.retired(owner), true);
     assert.equal(await store.usage(owner), 0);
     assert.equal(await store.workshop(owner, 'workshop-progress'), undefined);
-    assert.equal(await store.pushById('subscription-id'), undefined);
     await assert.rejects(() => store.redeem(share.token), { status: 404 });
     await assert.rejects(() => store.write(owner, { expected: 0, kind: 'workshop-progress', payload: bytes }), { status: 403 });
     assert.equal(await store.retired(other), false);
@@ -58,30 +50,6 @@ async function local(server) {
 }
 
 const shutdown = server => new Promise(resolve => server.close(resolve));
-
-test('Matrix downloads enforce the byte limit on chunked upstream responses', async () => {
-  const store = openStore(':memory:', loadPolicy({}));
-  const upstream = createServer(async (_request, response) => {
-    response.writeHead(200, { 'Content-Type': 'text/html' });
-    const chunk = Buffer.alloc(1024 * 1024);
-    try {
-      for (let index = 0; index < 26; index += 1) {
-        if (!response.write(chunk)) await once(response, 'drain', { signal: AbortSignal.timeout(3000) });
-      }
-    } catch { /* The gateway closes the upstream when its byte budget is exhausted. */ }
-    finally { response.end(); }
-  });
-  const address = await local(upstream);
-  const gateway = createPilotServer({ store, policy: loadPolicy({}), upstream: address, authenticate: async () => owner });
-  const origin = await local(gateway);
-  try {
-    const response = await fetch(new URL('/_matrix/client/v1/media/download/hexfield.local/fixture', origin), {
-      headers: { Authorization: 'Bearer synthetic' },
-    });
-    assert.equal(response.headers.get('content-type'), 'application/octet-stream');
-    await assert.rejects(response.arrayBuffer());
-  } finally { await shutdown(gateway); await shutdown(upstream); await store.close(); }
-});
 
 test('Registration defaults to invitations, validates inputs and completes the Synapse token stage', async () => {
   const store = openStore(':memory:', loadPolicy({}));
@@ -118,108 +86,6 @@ test('Registration defaults to invitations, validates inputs and completes the S
   } finally { await shutdown(gateway); await shutdown(upstream); await store.close(); }
 });
 
-test('Media inventory reconciles ambiguous uploads, expiry and concurrent reservations', async () => {
-  let now = 1000;
-  const store = openStore(':memory:', loadPolicy({}), () => now);
-  try {
-    await store.reserveMedia(owner, 50);
-    let calls = 0;
-    let concurrent = true;
-    let expired = false;
-    const request = async () => {
-      calls += 1;
-      if (concurrent) { concurrent = false; await store.reserveMedia(owner, 60); }
-      return Response.json({ media: expired ? [] : [{ media_id: 'uploaded', media_length: 50 }] });
-    };
-    const sweep = () => reconcileMedia(store, 'http://127.0.0.1:8008', 'Bearer synthetic', assert.fail, request);
-    await sweep();
-    assert.equal(calls, 0);
-    now += 300_001;
-    await sweep();
-    assert.equal(await store.usage(owner), 110);
-    now += 300_001;
-    await sweep();
-    await sweep();
-    assert.equal(await store.usage(owner), 50);
-    expired = true;
-    await sweep();
-    assert.equal(await store.usage(owner), 0);
-  } finally { await store.close(); }
-});
-
-test('VAPID initialization publishes one complete key pair and preserves corrupt files for recovery', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'hexfield-vapid-'));
-  const path = join(directory, 'vapid.json');
-  try {
-    const results = await Promise.all(Array.from({ length: 8 }, () => loadVapid(path)));
-    assert.ok(results.every(keys => keys.publicKey === results[0].publicKey && keys.privateKey === results[0].privateKey));
-    assert.deepEqual(await readdir(directory), ['vapid.json']);
-    for (const invalid of ['truncated fixture', JSON.stringify({ ...results[0], publicKey: generateVAPIDKeys().publicKey })]) {
-      await writeFile(path, invalid);
-      await assert.rejects(loadVapid(path), { message: 'Stored VAPID keys are invalid. Restore the original key file.' });
-    }
-  } finally { await rm(directory, { recursive: true, force: true }); }
-});
-
-test('Browser push deduplicates success and in-flight failures, retries and removes an expired endpoint', async () => {
-  const store = openStore(':memory:', loadPolicy({}));
-  const pusherRequests = [];
-  const notices = [];
-  const failure = Promise.withResolvers();
-  const entered = Promise.withResolvers();
-  const mock = createServer(async (request, response) => {
-    const chunks = [];
-    for await (const chunk of request) chunks.push(chunk);
-    pusherRequests.push(JSON.parse(Buffer.concat(chunks)));
-    response.writeHead(200).end('{}');
-  });
-  const upstream = await local(mock);
-  try {
-    const keys = generateVAPIDKeys();
-    const service = createPushService({
-      store, upstream, keys, subject: 'mailto:test@hexfield.local', callbackRoot: 'http://gateway/internal/',
-      synapseAddress: '172.29.253.11',
-      deliver: async (_subscription, message) => {
-        notices.push(message);
-        if (notices.length === 2) { entered.resolve(); await failure.promise; }
-        if (notices.length === 4) throw Object.assign(new Error('gone'), { statusCode: 410 });
-      },
-    });
-    assert.equal(service.accepts('127.0.0.1'), false);
-    const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/fixture', keys: { p256dh: keys.publicKey, auth: 'A'.repeat(22) } };
-    assert.throws(() => validateSubscription({ ...subscription, endpoint: 'https://fcm.googleapis.com.example.invalid/push' }), { status: 400 });
-    await Promise.all([
-      service.enable(owner, 'DEVICE', 'Bearer synthetic', subscription),
-      service.enable(owner, 'DEVICE', 'Bearer synthetic', { ...subscription, endpoint: subscription.endpoint + '-renewed' }),
-    ]);
-    const registration = pusherRequests[0];
-    assert.equal(pusherRequests[1].pushkey, registration.pushkey);
-    assert.equal(registration.data.format, 'event_id_only');
-    const input = { notification: { devices: [{ app_id: registration.app_id, pushkey: registration.pushkey }],
-      event_id: '$first', content: { body: 'must never be forwarded' } } };
-    await service.notify(registration.pushkey, input);
-    await service.notify(registration.pushkey, input);
-    assert.deepEqual(notices, ['activity']);
-    input.notification.event_id = '$second';
-    const first = service.notify(registration.pushkey, input);
-    await entered.promise;
-    const duplicate = service.notify(registration.pushkey, input);
-    const both = Promise.allSettled([first, duplicate]);
-    // Let the duplicate finish looking up the subscription before delivery fails.
-    await store.pushById(registration.pushkey);
-    failure.reject(new Error('temporary provider failure'));
-    assert.deepEqual((await both).map(result => result.reason.status), [502, 502]);
-    assert.deepEqual(await service.notify(registration.pushkey, input), { rejected: [] });
-    assert.equal(notices.length, 3);
-    input.notification.event_id = '$third';
-    assert.deepEqual(await service.notify(registration.pushkey, input), { rejected: [registration.pushkey] });
-    assert.equal(await service.enabled(owner, 'DEVICE'), false);
-  } finally {
-    await shutdown(mock);
-    await store.close();
-  }
-});
-
 test('OIDC gateway preserves provider cookies and denies unapproved redirects', async () => {
   const store = openStore(':memory:', loadPolicy({}));
   let providerRedirect = 'https://provider.example.invalid/authorize';
@@ -248,4 +114,38 @@ test('OIDC gateway preserves provider cookies and denies unapproved redirects', 
     await shutdown(upstream);
     await store.close();
   }
+});
+
+test('The gateway forwards account routes and rejects unrelated Matrix endpoints', async () => {
+  const policy = loadPolicy({});
+  const store = openStore(':memory:', policy);
+  const forwarded = [];
+  const upstream = createServer((request, response) => {
+    forwarded.push(request.method + ' ' + request.url);
+    response.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+  });
+  const upstreamURL = await local(upstream);
+  const gateway = createPilotServer({ store, policy, upstream: upstreamURL });
+  const origin = await local(gateway);
+  try {
+    const request = (path, method = 'GET') => fetch(new URL(path, origin), {
+      method, headers: { Authorization: 'Bearer synthetic' },
+    });
+    assert.equal((await request('/_matrix/client/versions')).status, 200);
+    assert.equal((await request('/_matrix/client/v3/login', 'POST')).status, 200);
+    assert.equal((await request('/_matrix/client/v3/devices/TEST', 'DELETE')).status, 200);
+    const unavailable = [
+      ['/_matrix/client/v3/sync', 'GET'],
+      ['/_matrix/client/v3/createRoom', 'POST'],
+      ['/_matrix/client/v3/room_keys/version', 'GET'],
+      ['/_matrix/media/v3/upload', 'POST'],
+      ['/_matrix/federation/v1/version', 'GET'],
+      ['/api/push', 'GET'],
+      ['/push-worker.js', 'GET'],
+    ];
+    for (const [path, method] of unavailable) assert.equal((await request(path, method)).status, 404, path);
+    assert.deepEqual(forwarded, [
+      'GET /_matrix/client/versions', 'POST /_matrix/client/v3/login', 'DELETE /_matrix/client/v3/devices/TEST',
+    ]);
+  } finally { await shutdown(gateway); await shutdown(upstream); await store.close(); }
 });

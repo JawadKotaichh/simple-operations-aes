@@ -25,7 +25,7 @@
 6. [Recommended engineering architecture](#6-recommended-engineering-architecture)
 7. [P0 — Correct AES-128 academic foundation](#7-p0--correct-aes-128-academic-foundation)
 8. [P1 — Full visual learning, experimentation, and local cryptography](#8-p1--full-visual-learning-experimentation-and-local-cryptography)
-9. [P2 — Identity, encrypted messaging, hosting, and cloud](#9-p2--identity-encrypted-messaging-hosting-and-cloud)
+9. [P2 — Identity, hosting, and cloud](#9-p2--identity-hosting-and-cloud)
 10. [Detailed workflows and screen contracts](#10-detailed-workflows-and-screen-contracts)
 11. [Security, privacy, crypto and `.aesx` contracts](#11-security-privacy-crypto-and-aesx-contracts)
 12. [Data schemas, APIs, and event conventions](#12-data-schemas-apis-and-event-conventions)
@@ -47,7 +47,7 @@
 
 ## 1.1 What HEXFIELD is
 
-HEXFIELD is **not** a generic dashboard, a static AES explainer, a set of disconnected crypto utilities, or a messaging app with AES-themed artwork. It is a unified, highly interactive environment in which a student can **learn** a cryptographic idea, **manipulate** its mathematical representation, **experiment** with inputs and outputs, **prove** correctness, and **apply** authenticated encryption to practical files. An advanced connected layer provides identity, recipient-aware sharing, encrypted messaging and optional protected cloud storage.
+HEXFIELD is **not** a generic dashboard, a static AES explainer, a set of disconnected crypto utilities,. It is a unified, highly interactive environment in which a student can **learn** a cryptographic idea, **manipulate** its mathematical representation, **experiment** with inputs and outputs, **prove** correctness, and **apply** authenticated encryption to practical files. An advanced connected layer provides accounts, Secure Links and optional encrypted cloud storage.
 
 The entire product must feel like a meticulously designed tool for thinking. It should be legible to a first-time AES learner and technically convincing to an instructor. It must retain all major features already agreed, not silently cut scope during implementation.
 
@@ -78,7 +78,7 @@ The user has now supplied the complete professor’s paragraph verbatim, matchin
 | **Preparation** | Foundation and source audit | Review baseline, repo setup, design contract, ADRs, architecture skeleton | No app release; short initial setup activity |
 | **P0** | Academic AES Foundation | Fully correct academic AES-128 engine, matrix, key schedule, minimal Trace/Lab, verification, Instructor Showcase | **Yes**; no account/backend required |
 | **P1** | Full Student & Local Product | Polished HEXFIELD UI, Academy, full Lab, Playground, local AES-GCM text/file/batch, Receive, Key Center, local Vault, offline handling | **Yes**, after practical-security gates |
-| **P2** | Connected & Collaborative | Optional accounts, devices, real encrypted direct/group messenger, secure hosted links, encrypted cloud sync, notifications and recovery | **Only after security review and deployment gates** |
+| **P2** | Connected & Collaborative | Optional accounts, device sessions, Secure Links, Cloud Vault and Workshop sync | **Only after security review and deployment gates** |
 
 **Do not collapse phases:** P2 must not delay P0 submission readiness. Conversely, P2 features still belong to the full scope: no agent may silently remove them because they are difficult. They must be implemented or visibly tracked as outstanding with their security gate and owner.
 
@@ -125,7 +125,7 @@ The real-world encryption path must **never** call the educational teaching impl
 | Instructor / teaching assistant | Type arbitrary test vectors and inspect evidence immediately | Project Showcase — Free Testing | Logging in, hunting for screenshots, unclear success criteria |
 | Advanced learner | See how one bit or key modification cascades | Playground Compare/Avalanche, deep derivations | Fake differences; unsynchronized matrices |
 | File sender / recipient | Securely encrypt or recover a file | Encrypt, Receive, `.aesx`, Key Center | Secret embedded in package; confusing unauthenticated preview |
-| Registered individual / study group | Exchange encrypted messages and files | Messenger, recipient verification, groups, Vault | Unsupported E2EE claims, silent identity changes, forced plaintext logging |
+| Registered user | Share encrypted files and sync Workshop data | Secure Links, Cloud Vault | Unauthorized retrieval, leaked secrets or plaintext logging |
 | Offline or privacy-conscious user | Keep learning and local work without cloud dependence | Local-first P0/P1, opt-in encrypted sync | Surprise uploads or recovery promises that break key custody |
 
 ## 2.3 Experience goals
@@ -147,7 +147,6 @@ The real-world encryption path must **never** call the educational teaching impl
 - A file round-trip restores **byte-for-byte identical** content or fails authentication without releasing plaintext.
 - UI is keyboard-operable, meets **WCAG 2.2 AA** target, and respects `prefers-reduced-motion`.
 - No persistent storage of entered secret keys or plaintext by default. No plaintext or key leakage through logs, telemetry, notification previews or URLs.
-- P2 never displays false 'verified recipient', 'read', 'decrypted' or 'server cannot decrypt' claims.
 
 # 3. Confirmed product decisions and design precedence
 
@@ -171,12 +170,11 @@ All 43 earlier choices are part of the target scope. The complete register is re
 | 11, 25, 26, 30 | Adaptive Encrypt & Decrypt, contextual conceptual explanations, secure Receive, recovery/error UX. | P1 |
 | 29, 38, 40 | Universal Secure Share: portable downloads, hosted controlled links, in-app send, recipient verification, expiration/revocation/download limits and honest access history. | P1 portable / P2 hosted |
 
-## 3.3 Messaging, accounts, cloud, and personal data
+## 3.3 Accounts, cloud, and personal data
 
 | Decision IDs | Feature commitment | Phase |
 |---|---|---|
-| 2, 37 | Guest access plus optional account, passkeys and fallback, approved devices, sessions, cryptographic identity and protected recovery. | P1 guest / P2 account |
-| 12, 36, 39 | Encrypted direct/group Messenger, attachments, replies, reactions, edits, delete/expire options, ciphertext inspector, quiet privacy-first notifications, optional read receipts. | P2 |
+| 2, 37 | Guest access plus optional account, passkeys and fallback, enrolled device sessions and provider-managed recovery. | P1 guest / P2 account |
 | 7, 19, 20, 34, 35 | Local Crypto Vault, personal history, privacy center, offline-first use, optional ciphertext cloud sync, conflicts, recovery. | P1 local / P2 cloud |
 
 ## 3.4 Navigation, design, welcome, and discovery
@@ -229,14 +227,13 @@ The brand **HEXFIELD** is now the selected product name. The wordmark should be 
 - **Learn / Academy:** legible editorial lesson flow with a left chapter index **within the Academy only** (not an application-wide sidebar). Interactive objects and exercises dominate instead of paragraphs of textbook copy.
 - **Experiment / Playground:** precise comparison surfaces, synchronized matrices, bit-difference chart and tool-like affordances; higher information density is appropriate here.
 - **Protect / Encrypt:** calmer, trustworthy, task-led workflow. Keep file/text inputs, key choices and result state obvious; fewer special effects.
-- **Exchange / Messenger:** familiar conversations first, inspector opt-in. Never turn a chat UI into a confusing scientific diagram.
 - **Showcase:** no distractions. A presenter can show required round outputs/keys quickly, with Free Testing for arbitrary vectors.
 - **Home/Welcome:** minimal three-goal entry or resume state—not a marketing splash screen. A user can navigate directly into any tool.
 - **Vault/Key Center/Settings:** utility drawers/contextual full pages for complex tasks; use explicit labels and confident navigation, not hidden icons alone.
 
 ## 4.4 Navigation rules
 
-Use a **slim top bar** plus horizontal destination navigation on desktop. Current HTML reference labels: **Explore, Learn, Experiment, Protect, Exchange, Showcase**. Make the logo open the adaptive Home/Welcome. Search (`Ctrl`/`Cmd` + `K`), Vault, notifications, profile/privacy and help are global utilities. Show the currently selected destination clearly.
+Use a **slim top bar** plus horizontal destination navigation on desktop. Current HTML reference labels: **Explore, Learn, Experiment, Protect, Showcase**. Make the logo open the adaptive Home/Welcome. Search (`Ctrl`/`Cmd` + `K`), Vault, notifications, profile/privacy and help are global utilities. Show the currently selected destination clearly.
 
 On mobile, use a **bottom navigation for the most-used four or five destinations**, with a labelled **More** menu for remaining destinations (including Showcase), and keep the horizontal AES operation rail scrollable. No fixed left sidebar. Users must be able to reach every feature with touch, keyboard or pointer. Screen changes and modals preserve relevant state without automatically committing secrets.
 
@@ -253,8 +250,6 @@ Internal destinations/routes may be organized as:
 /experiment             Playground Single Run / Compare / Avalanche
 /protect                Encrypt / Decrypt / Batch / Receive
 /protect/share          Universal Secure Share
-/exchange               Messenger (P2)
-/exchange/:conversationId
 /showcase               Guided Presentation / Free Testing
 /vault                  Crypto Vault (may be contextual drawer on desktop)
 /vault/links            Hosted link management (P2)
@@ -301,16 +296,15 @@ The old eight-screen design and the newer HEXFIELD design are **two presentation
 | Verification | Explore → Verify / Experiment → Verify | Showcase, exported reports | P0 |
 | Learning Academy | Learn | Lab “Explain why”, contextual lessons | P1 |
 | Playground | Experiment | Lab compare tool, Academy advanced exercises | P1 |
-| Encrypt text/files | Protect → Encrypt | Home quick action, Messenger attachment | P1 |
+| Encrypt text/files | Protect → Encrypt | Home quick action | P1 |
 | Decrypt/Receive | Protect → Receive | Import/open `.aesx`, shared link receiver | P1/P2 |
 | Batch encryption | Protect → Batch | Multi-file drop zone | P1 |
 | Key Center | Protect → Key Center or /keys | Vault, Profile & Privacy, Share flow | P1/P2 |
-| Universal Secure Share | Protect → Share | Vault shared item, Messenger attachment | P1 portable / P2 connected |
-| Messenger | Exchange | Notifications, contact/share actions | P2 |
+| Universal Secure Share | Protect → Share | Vault shared item | P1 portable / P2 connected |
 | Crypto Vault | Global Vault button or /vault | Save/open dialogs, history | P1 local/P2 cloud |
 | Shared Links / Link Manager | Vault → Shared Links | Share confirmation | P2 |
 | Account, devices & recovery | Profile & Privacy | Sign-in, recipient trust, alerts | P2 |
-| Notifications | Global activity icon | Messenger/Share/Sync status | P2 |
+| Notifications | Global activity icon | Secure Link and sync activity | P2 |
 | Search/Help Center | Top bar / shortcut | “Explain”, tool tips, command palette | P1 |
 | Project Showcase | Showcase | Lab reference results, Academy practice | P0 |
 
@@ -343,14 +337,11 @@ The old eight-screen design and the newer HEXFIELD design are **two presentation
 5. Recipient opens Protect → Receive, selects the package, checks safe public-envelope metadata and enters required secret.
 6. Authenticated decryption succeeds, then and only then does the app reveal protected filenames, previewable content or exact-byte downloads. Failure leaves no decrypted content exposed.
 
-### Journey D: Registered recipient
+### Journey D: Hosted Secure Link
 
-1. Sender opens Exchange or Protect → Share and selects registered contact.
-2. Recipient identity status is clearly marked **unverified / verified / changed**; sender may compare fingerprint through an independent channel.
-3. Client encrypts with a fresh content key, wraps access for intended recipient device(s) under the approved E2EE protocol, then submits ciphertext.
-4. Service **acceptance** is different from recipient **delivery acknowledgment**, which is different from optional client **read receipt**. None guarantees human reading.
-5. Receiving device authenticates and decrypts locally, using the device's protected private key material.
-6. Key change, device addition, revoked devices and group membership changes trigger appropriate warnings or rekeying.
+1. The signed-in sender creates a Secure Link for an AESX package in Protect or Connected.
+2. The sender selects an expiry and an optional retrieval limit and provides the AESX secret separately.
+3. A guest downloads ciphertext through the link and opens it in Receive.
 
 ### Journey E: Offline work / subsequent synchronization
 
@@ -379,8 +370,8 @@ The old eight-screen design and the newer HEXFIELD design are **two presentation
 | Local records | IndexedDB + typed repository (Dexie optional) | Offline-safe binary ciphertext and progress | No plaintext/key persistence by default |
 | Workers | Web Worker for potentially heavy educational traces/KDF work | Keep UI responsive | Workers are not a security boundary |
 | Backend (P2) | Node.js TypeScript + Fastify (or similarly audited framework) | Schematized REST APIs and real-time subscriptions | Server handles ciphertext/metadata only |
-| Database (P2) | PostgreSQL with migrations | Relational members/devices/messages/links/versioning | No plaintext secrets |
-| Blob storage (P2) | Private object store with short-lived access authorization | Larger encrypted attachments and Vault objects | Server must never be granted decryption keys |
+| Database (P2) | PostgreSQL with migrations | Account sessions, links and Vault versions | No plaintext secrets |
+| Blob storage (P2) | Private object store with short-lived access authorization | Vault ciphertext | Server must never be granted decryption keys |
 | Real-time delivery (P2) | Authenticated WebSocket or SSE + REST fallback | Message delivery updates and presence | No plaintext traffic |
 | Identity (P2) | Established WebAuthn/passkeys/OIDC capable auth solution | Avoid designing a custom password-auth engine | Account auth ≠ cryptographic device verification |
 | Testing | Vitest, React Testing Library, Playwright, axe-core | Units, actual browser journeys, visual snapshots, accessibility | Run tests in CI |
@@ -420,7 +411,6 @@ hexfield/
           share/
           key-center/
           vault/
-          messenger/               # P2, not mock success states
           identity/                # P2
           notifications/           # P2
           showcase/
@@ -459,7 +449,6 @@ hexfield/
     crypto-client/                  # P1 AES-GCM, .aesx, KDF, file envelopes
       src/
       tests/
-    protocol/                       # P2 approved E2EE integration & identity
       src/
       tests/
     schemas/                        # Shared zod and wire schemas
@@ -470,7 +459,6 @@ hexfield/
       ADR-0001-stack.md
       ADR-0002-educational-vs-practical-aes.md
       ADR-0003-aesx-format.md
-      ADR-0004-e2ee-protocol.md
       ADR-0005-data-recovery.md
     security/
       threat-model.md
@@ -571,9 +559,9 @@ When the instructor opens HEXFIELD’s **Project Showcase / Free Testing**, pres
 
 The output area must show **all 11 observable states** (Round 0 initial AddRoundKey plus **round results 1–10**), with round tabs/selector and a persistent four-by-four *column-major* hexadecimal state; it must also show **K0–K10** in individually selectable four-by-four matrices. Each selection must be accessible without changing the input or running a new sample. The **final matrix equals Round 10 output**, and its bytes concatenate to a 32-hex-character ciphertext.
 
-**Required evaluator workflow:** enter custom inputs → compute → select Round 0 and Round 1 → switch to Round 10 → inspect K0, K1 and K10 → display a chosen key’s 44-word derivation → compare to a known-answer vector → enter a different valid pair and repeat. The program must compute all states from inputs, not replay only canned values. No sign-in, internet, messaging or file encryption may be needed to complete this workflow.
+**Required evaluator workflow:** enter custom inputs → compute → select Round 0 and Round 1 → switch to Round 10 → inspect K0, K1 and K10 → display a chosen key’s 44-word derivation → compare to a known-answer vector → enter a different valid pair and repeat. The program must compute all states from inputs, not replay only canned values. No sign-in, internet or file encryption may be needed to complete this workflow.
 
-**Definition:** When P0 is finished, an instructor can perform the entire specified Project 6 demonstration, offline after app resources load, on arbitrary valid AES-128 inputs, with visibly correct per-round outputs and separately displayed expanded round keys. Accounts, local file encryption and messaging are not required.
+**Definition:** When P0 is finished, an instructor can perform the entire specified Project 6 demonstration, offline after app resources load, on arbitrary valid AES-128 inputs, with visibly correct per-round outputs and separately displayed expanded round keys. Accounts and local file encryption are not required.
 
 ## 7.1 Educational AES engine behavior
 
@@ -745,7 +733,7 @@ Security note: Testing the educational AES code does **not** make it suitable fo
 - **Free Testing**: custom hex inputs with immediate actual computation, all requirements visible and easily accessible.
 - Separate **Expected** versus **Computed** fields for test vectors and computed outputs.
 - If the instructor enters an arbitrary input not in known published fixtures, show computed result, not fake ‘independently verified’ status.
-- No login, server, file encryption or messaging dependency.
+- Runs offline without a login.
 - Local/offline after assets cached, or static served app without server calls.
 - A clear evaluator guide explaining which control satisfies each requirement.
 
@@ -790,7 +778,6 @@ Security note: Testing the educational AES code does **not** make it suitable fo
 
 1. Migrate the current winning HEXFIELD HTML design into maintainable, responsive components without replacing it with generic dashboard templates. The actual homepage is concise and goal-led, not a SaaS metrics screen.
 2. Implement the near-black palette and limited citron accents. Define all tokens centrally; no repeated scattered hard-coded colors.
-3. Make the Explore matrix and selected-byte inspector the signature interaction of the entire product. Visual identities across Learn/Experiment/Protect/Exchange should look related, but route-specific.
 4. Implement top horizontal navigation, global search/command (`Ctrl/Cmd+K`), contextual Vault, preferences, Help, and mobile bottom/More navigation. Preserve deep-link state.
 5. Implement reusable UI primitives: buttons, tabs, segmented controls, status indicators, toasts, dialogs, accordions, progress indicators, key/byte displays, byte matrix, file-drop zone, empty/loading/error/disabled states, keyboard focus indicators, and clear confirmation dialogs.
 6. Implement first-use adaptive choice (Learn / Protect / Experiment). Tooltips are optional/deferrable and dismissible; users must never be blocked by a tour.
@@ -929,7 +916,7 @@ Three modes are a **presentation preference over the same calculated trace**:
 
 **Optional advanced — Practical AES-GCM & Key Sharing**
 
-- Outcomes: distinguish raw AES block cipher from authenticated mode, explain nonce/tag/AAD, identify limits of share links, recipient key wrapping and recovery.
+- Outcomes: distinguish raw AES block cipher from authenticated mode, explain nonce/tag/AAD, identify limits of Secure Links and package recovery.
 - Try: choose safe sharing scenario, identify when message delivery is not proof of reading.
 
 ### Academy data model and progress
@@ -1018,14 +1005,14 @@ The practical flow **must use WebCrypto AES-128-GCM**, not the educational looku
 4. Confirm privacy boundaries (local-only, no upload, no plaintext retained).
 5. Encrypt with a secure fresh nonce and **AAD binding** to the authenticated package header, using authenticated GCM.
 6. Display clear success only after the cryptographic operation completes and a package has been built.
-7. Offer download (`.aesx`), optional protected local save, and instructions for separately sharing the required secret or protected recipient access. Never put the key/password inside the downloaded package.
+7. Offer download (`.aesx`), optional protected local save, and instructions for separately sharing the required secret. Never put the key/password inside the downloaded package.
 8. For key generated in-memory, present/copy it only when necessary, warn that losing the key may make the file unrecoverable, and clear it from UI state when closing/resetting. Clipboard is user-triggered only, with privacy warning; never copy automatically.
 
 ### Receiver workflow
 
 1. Import `.aesx` from file picker or drag/drop.
 2. Parse only limited **safe, public, nonsecret envelope metadata** before decryption; validate magic bytes/version/suite/header length/claimed content sizes.
-3. Choose matching key/password/authorized recipient unlock method. Do not guess one mode if explicit package descriptor says otherwise.
+3. Choose matching key or passphrase. Do not guess one mode if explicit package descriptor says otherwise.
 4. Authenticate and decrypt. On failure, show a generic integrity/secret error and **no plaintext**.
 5. Only after successful authentication parse the protected manifest and reveal filenames/MIME. Offer opt-in safe preview for trusted types and exact-byte downloads.
 6. Sanitize all filenames and reject traversal paths / NUL / control chars. Do not automatically render untrusted active HTML or scripts from decrypted files.
@@ -1038,23 +1025,22 @@ The practical flow **must use WebCrypto AES-128-GCM**, not the educational looku
 | One file | One `.aesx` package; straightforward generated/manual/password unlock | Single-step flow |
 | Multiple separate | Independent `.aesx` packages per file with distinct content keys/nonces, a queue and per-file states | Progress, cancel failed item/retry where safe |
 | Combined bundle | One authenticated package with protected internal manifest of multiple entries, all bounded/sanitized | File selection list, count/total sizes, restoration selectors |
-| P2 share after encrypt | Protected local ciphertext submitted to hosted link or registered recipient with reviewed key access | Explicit upload consent and destination |
+| P2 share after encrypt | Protected local ciphertext submitted to Secure Link | Explicit upload consent and destination |
 
 **Provisional caps:** Start with **25 MiB per selected file** and a tested **batch-total cap** (for instance 100 MiB only if measured memory supports it). The current HTML prototype's 5 MB demo limit is a prototype safety bound, not a final promise. Adopt streaming/chunking only through a protocol-reviewed design. All caps and progress bars must reflect actual constraints and progress.
 
 ## 8.8 P1-H — Adaptive Key Center
 
-A single unified Key Center for manually entered educational AES keys, generated practical content keys and eventual P2 recipient identities. Avoid making users think a 32-hex teaching key is automatically a secure user identity key.
+A single unified Key Center for manually entered educational AES keys, generated practical content keys and package secrets. Avoid making users think a 32-hex teaching key is automatically a secure user identity key.
 
 | Key category | Creation/access | Default storage | Visible status |
 |---|---|---|---|
 | Educational AES key | User input or example vector; arbitrary 128-bit hex | Ephemeral memory by default | `Demo key` / `User-supplied input` |
 | Practical content key | Cryptographically secure random 128-bit key or explicitly selected manual key | Volatile, or wrapped/encrypted when user opts in | `Generated locally`, `Manual`, `Protected` |
 | Password unlock | Salted versioned KDF → key-encryption key (see protocol ADR) | Password never stored | `Password protected`; security guidance |
-| Recipient identity/device key | P2 approved E2EE protocol/key material | Protected device storage, private keys never server-readable | `Unverified`, `Verified`, `Changed`, `Revoked` |
 | Recovery/backup key | P2 user-authorized protected backup strategy | As specified by reviewed recovery ADR | `Backup exists`, `Unavailable`, `Requires secret` |
 
-Key Center actions: generate, import/enter, display on deliberate reveal, copy with warning, organize safe labels/fingerprints, rotate/revoke appropriate keys, display usage/access context, inspect recipients, and securely export recovery material only through approved workflows. Do not offer an unsafe “export all plaintext keys” shortcut. Local persistence of *unwrapped* keys is off by default.
+Key Center actions: generate, import/enter, display on deliberate reveal, copy with warning, organize safe labels/fingerprints, rotate/revoke appropriate keys, display usage/access context, and securely export recovery material only through approved workflows. Do not offer an unsafe “export all plaintext keys” shortcut. Local persistence of *unwrapped* keys is off by default.
 
 ## 8.9 P1-I — Crypto Vault and history
 
@@ -1080,7 +1066,7 @@ If using IndexedDB, version schemas and test migrations. Do not persist browser 
 - Connectivity indicator shows `Online`, `Offline`, `Sync paused`, and `Not configured` correctly.
 - No “sync when reconnected” queue for records that never opted into cloud sync.
 - Test fresh offline launch after installation/cache, refresh while offline, resource-version update and cache eviction cases. Do not promise PWA installation on unsupported browsers.
-- P2 messaging, hosted link creation, recipient lookup and cloud sync clearly require connectivity.
+- Secure Link creation and Workshop sync clearly require connectivity.
 
 ## 8.11 P1-K — Help, accessibility and privacy experience
 
@@ -1109,11 +1095,9 @@ If using IndexedDB, version schemas and test migrations. Do not persist browser 
 - [ ] P1 release report includes security limitations, package format, tests and exact browser support.
 
 ---
-# 9. P2 — Identity, encrypted messaging, hosting, and cloud
+# 9. P2 — Identity, hosting, and cloud
 
-**Definition:** P2 delivers the connected product while preserving the offline, guest-accessible P0/P1 experiences. It is not just UI integration: it includes real accounts, key lifecycle, ciphertext delivery, device authorization, group membership changes, hosted links, protected cloud records, synchronization, notifications, lifecycle observability and threat-model-driven security validation.
 
-**Nonnegotiable security policy:** Never ship a **custom home-grown E2EE messaging protocol** merely to complete a feature checklist. Use an established, maintained, security-reviewed protocol/library or explicitly stop behind a security gate and present P2 as experimental. RFC 9180 (HPKE) may inform per-recipient key encapsulation, and RFC 9420 (MLS) covers group key agreement, but integrating cryptographic primitives is not equivalent to a complete secure messaging system. Device enrollment, sender authentication, replay defense, history access, key updates, backup and server-equivocation assumptions must all be addressed.
 
 ## 9.1 P2-A — Backend and deployment foundation
 
@@ -1121,8 +1105,7 @@ If using IndexedDB, version schemas and test migrations. Do not persist browser 
 
 - Public HTTPS web app (same P0/P1 user experiences remain usable without login).
 - Auth/account service with passkeys where supported, explicit fallback and recovery.
-- Authenticated API to manage ciphertext metadata, device keys, contact references, conversation/group membership, encrypted file storage, links, account settings and notifications.
-- Private object storage for encrypted packages and encrypted attachments. Access through authorized, short-lived scoped uploads/downloads.
+- Private object storage for encrypted packages. Access through authorized, short-lived scoped uploads/downloads.
 - PostgreSQL schema migrations, backups of encrypted records/metadata, and operational monitoring.
 - Real-time transport for ciphertext message delivery notifications and membership/key-change events; reconnect/retry semantics.
 - Clearly documented security/abuse controls (rate limits, quotas, access-control checks, safe email flows, audit logging without content).
@@ -1140,92 +1123,18 @@ If using IndexedDB, version schemas and test migrations. Do not persist browser 
 - Correct email verification/recovery and anti-enumeration design; optional MFA according to the account strategy.
 - Role checks and object ownership on **every** resource request, not merely in the frontend. Direct URLs must not permit cross-account access.
 - Log administrative/security events only with necessary metadata, avoiding content keys, ciphertext previews and verbose recipient details.
-- Rate limits, anti-abuse and quotas on login, messages, attachments, link creation and downloads. Use bounded paginated endpoints.
+- Rate limits, anti-abuse and quotas on login, uploads, link creation and downloads. Use bounded paginated endpoints.
 
-## 9.2 P2-B — User identity versus cryptographic identity
+## 9.2 P2-B — Accounts and devices
 
-**Distinct concepts in the UI and protocol:**
-
-1. **Account identity:** authenticated account/session (e.g. a passkey sign-in).
-2. **Cryptographic device identity:** a public/private key pair associated with a particular authorized device, protected client-side.
-3. **Recipient trust state:** user's decision to verify the cryptographic fingerprint/safety identifier of the recipient, ideally via out-of-band comparison.
-4. **Content authenticity/integrity:** authenticated encryption and, depending on chosen protocol, sender/message binding.
-5. **Delivery/read states:** service and client acknowledgments, not proof of successful human reading.
-
-These must never be expressed as one ambiguous green ‘Secure’ badge. Suggested states:
-
-```text
-Recipient identity:  UNVERIFIED | VERIFIED | CHANGED | REVOKED
-Device status:       NEW | APPROVAL_PENDING | ACTIVE | REVOKED
-Message state:       QUEUED | SERVICE_ACCEPTED | CLIENT_DELIVERED | READ_REPORTED | FAILED
-Backup state:        NOT_CONFIGURED | PROTECTED_BACKUP_AVAILABLE | UNRECOVERABLE
-```
-
-**Key change UI:** Interrupt sending confidential content to recipients whose identity fingerprints have changed until user deliberately reviews the change. Provide both a simple explanation and deeper trust details. A fingerprint match on one device does not automatically authenticate every other device.
-
-## 9.3 P2-C — Device management and private key custody
-
-- Device enrollment is explicit and tied to an authenticated account session and cryptographic protocol (including authorized key publication).
-- Show device list with human-readable device label, last active time, approval status, key fingerprint and a safe revoke action.
-- When adding a device, explain that **signing in alone might not restore access to older encrypted conversations or Vault objects**. Restoring keys may need authenticated device handover or a protected backup.
-- Revocation stops future protocol/server access when enforced; cannot remotely erase files already downloaded, screenshots, or previously decrypted plaintext.
-- Protected recovery is opt-in, distinctly labeled from password/passkey account recovery. Require user-held recovery secret or trusted-device process; server-side escrow/secret knowledge must not be introduced silently.
-- Device-local private keys should be nonextractable where supported, but analyze backup/cross-device flows; avoid promises that unsupported device APIs fulfill.
-- No silent registration of unexpected new cryptographic identities when a user signs into a new browser.
-
-## 9.4 P2-D — Direct encrypted Messenger
-
-### Required capabilities
-
-- Find/add contacts or address verified recipients by account identifier; privacy-conscious discovery and block/report controls.
-- One-to-one conversations with message list, composer, local drafts (safe defaults), timestamps, send/retry states, plaintext search **on client only**, encrypted attachments, replies, reactions, edited markers, deletion and optional disappearing timers.
-- A selected-message educational **Cryptographic Inspector** explains data fields, authenticated encryption, nonce/tag/AAD and recipient key access **without exposing keys** or claiming the Lab is the internal GCM trace.
-- Optional delivered/read receipts, with recipients able to disable read receipts. Default privacy-conscious; no plaintext notification previews unless explicitly enabled and technically supportable.
-- Secure message metadata binding: conversation ID, sender device, sequence/message ID, version, key epoch and content type should be authenticated or protocol-protected as required.
-- Anti-replay/deduplication, consistent causal ordering policy, encrypted attachment manifest linkage and robust reconnect/resend behavior.
-- Search among locally decrypted accessible messages if the client intentionally keeps them in encrypted/purpose-specific local storage; **no server-side plaintext index**.
-
-### Messaging security gates
-
-- Select a **maintained, reviewed E2EE messaging protocol implementation** with clear one-to-one and group treatment. Do not implement a 'signal-like' ratchet from scratch on a deadline.
-- Document authentication, forward secrecy/post-compromise security claims *only if truly supported*, and key rotation/identity semantics.
-- Demonstrate two distinct authorized clients can send/decrypt, while backend logs and database contain no plaintext.
-- Prove account/device change behavior; unverified and changed recipient identity flows.
-- Key backup/recovery and multi-device coverage are consistent with cryptographic protocol choice.
-- Validate message replay, ordering, resend, tampering, malicious client, offline reconnect, device revoke, forced key change and group membership tests.
-
-### Rich message controls semantics
-
-| Feature | UX requirement | Security/technical caveat |
-|---|---|---|
-| Reply | Quote/refer to selected message in conversation | Avoid leaking original private content into unencrypted metadata |
-| Reaction | Lightweight emoji attached to message | Encrypt reaction payload or appropriately protect it |
-| Edit | “Edited” marker and consistent update semantics | Define cryptographic history: prior copies may exist |
-| Delete for me | Clear local records; revoke local references | Does not delete other people's copies |
-| Delete for everyone | Best-effort deletion request where protocol supports it | Cannot guarantee other clients actually erase content |
-| Disappearing messages | User-configurable TTL | Cannot prevent screenshots, backups or external copies |
-| Read receipt | Client reported opening when enabled | Not proof a person read or understood it |
-| Attachment | Client encrypts file and securely grants authorized access | Authenticated download and byte-for-byte restore required |
-| Inspector | Educational information with plain labels | Never display identity private keys, plaintext key-wrap secrets or fabricated traces |
-
-## 9.5 P2-E — Group messaging
-
-- Create group, name, configure optional protected avatar, invite/add/remove members, display accurate membership and device safety state.
-- Apply the chosen vetted group E2EE/key agreement protocol (MLS is the relevant standard to evaluate) rather than a naive shared static AES key.
-- New members do **not** automatically receive previously encrypted history by default. Any user-authorized history transfer is separate, explicit and compatible with protocol.
-- On removal, future sender encryption access changes via secure group state update. Previously received copies cannot be recalled.
-- Group membership/security events visible in conversation context, with explicit epoch/history boundary.
-- Handle simultaneous membership changes, delayed/offline clients, conflicting epochs, message ordering and redelivery correctly under protocol rules.
-- Group attachments inherit authorized recipient constraints and have consistent key lifecycle.
-- Set **PROVISIONAL** first-launch group size (e.g. up to 20 or 50 members), then load-test and review actual protocol performance.
+Synapse handles sign-in, device enrollment, password changes and revocation. The gateway limits access to account endpoints and hosts the account interface. Invitation tokens are the default for password signup. Configure an OIDC provider for optional passkeys and provider-managed recovery.
 
 ## 9.6 P2-F — Universal Share and hosted Secure Link Manager
 
-### Three sharing methods in one flow
+### Two sharing methods in one flow
 
 1. **Portable package:** download encrypted `.aesx`, send externally; recipient can decrypt as guest with separately obtained key/password.
 2. **Hosted secure link:** upload ciphertext package to HEXFIELD, issue an expiring/revocable authorized ciphertext retrieval link, keep decryption secret separate. Recipients don't need registration for allowed public-link retrieval, subject to the explicit link policy.
-3. **Registered-recipient delivery:** use approved recipient-specific protected content key envelope and authenticated account/device routing; can be initiated from Protect or Messenger.
 
 ### Hosted-link options
 
@@ -1235,7 +1144,7 @@ Backup state:        NOT_CONFIGURED | PROTECTED_BACKUP_AVAILABLE | UNRECOVERABLE
 | Revocation | Sender may revoke | Revokes future access to hosted resource; cannot erase copies |
 | Download limit | Optional unlimited, 1, 5, 10 | Server counts successful authorized ciphertext retrievals; copies still possible |
 | Access history | Sender may review minimal events | Server-observed link use, not proof of decryption or reading |
-| Password/key requirement | Always separate from hosted link unless protected recipient wrapping applies | Link alone cannot decrypt ciphertext |
+| Password/key requirement | Always separate from hosted link | Link alone cannot decrypt ciphertext |
 | Filename preview | Hidden until authorized decryption | Avoid public plaintext metadata leakage |
 | Link token | Strong random opaque identifier | Must not be a decryption key or embed secret key material |
 
@@ -1254,7 +1163,7 @@ Consider one-time access and rate limiting carefully: HTTP range downloads, retr
 
 ## 9.8 P2-H — Notifications & Activity Center
 
-- Quiet by default; grouped notification categories: encrypted messages, received attachments, link access/revocation, sync conflicts, account/key safety events and optional learning milestones.
+- Quiet by default; grouped notification categories: link access and sync conflicts.
 - Important security warnings shown contextually even if optional notifications are off.
 - No private message-body, filename or secret key preview in push/system notifications by default.
 - Per-user preferences for type, surface and content preview. On privacy-sensitive devices, even a sender name may be too revealing; provide generic mode.
@@ -1270,7 +1179,6 @@ Screens/panels:
 - Active sessions; trusted/recognized devices; revoke all other sessions; verify new device.
 - Recipient identity verification and changed-key history.
 - Recovery options and protected key backup status; clear warning when data may be unrecoverable.
-- Privacy toggles: local history, cloud sync by category, notifications/preview, optional read receipts, analytics/telemetry choices.
 - Data export and deletion controls; transparent distinctions between ciphertext records and messages already received by others.
 - Offline state and storage usage; app/browser support and safe local-data clearing.
 
@@ -1278,30 +1186,26 @@ Do not put private keys in ordinary account export. Deleting an account requires
 
 ## 9.10 P2-J — Backend nonfunctional requirements
 
-- **Authorization:** every object, link, group membership, device and session request enforced server-side; defend against IDOR, overbroad object store grants and enumeration.
 - **Resource exhaustion:** limits for upload size, ciphertext counts, conversation rate, groups, device registration, link creation and verification attempts.
-- **Data minimization:** metadata retained only as needed for account routing, abuse prevention and user-visible history. Do not claim fully metadata-free E2EE.
+- **Data minimization:** metadata retained only as needed for account routing, abuse prevention and user-visible history. Restrict access to operational metadata.
 - **Abuse/reporting:** blocking, safe reporting and anti-spam measures mindful that server cannot inspect encrypted plaintext without user explicitly disclosing reported content.
 - **Availability:** pagination, exponential retries, idempotency keys for message sends, signed object access, health checks, backups and disaster recovery.
 - **Resilience:** offline queue with message state clarity; no false successful sends; durable ciphertext delivery deduplication.
 - **Incident readiness:** key-compromise procedure, safe device revoke, package-format security update handling, logging without secrets, security contact process.
-- **CSP/XSS isolation:** one XSS bug can compromise the effective privacy of a browser E2EE application; strict content handling is a release gate.
+- **CSP/XSS isolation:** one XSS bug can compromise the effective privacy of a browser encryption application; strict content handling is a release gate.
 - **Cryptographic library updates:** documented update review, interoperability vectors, key migration planning and independent audit before strong production claims.
 
 ## 9.11 P2 task breakdown
 
 | Task ID | Deliverable | Required evidence |
 |---|---|---|
-| P2-01 | Threat model + E2EE/identity/recovery ADRs reviewed | Documented threats, choices, risks, approval |
+| P2-01 | Threat model and identity and recovery decisions reviewed | Documented threats, choices, risks, approval |
 | P2-02 | Backend + database + ciphertext blob service | Migrations, auth, signed access, negative authorization tests |
 | P2-03 | Passkey/account/fallback authentication | Browser sign-in tests, session revoke, enumeration defenses |
-| P2-04 | Device identities and verification | Two-device tests, changed fingerprint warnings, revoke |
-| P2-05 | Reviewed 1:1 messaging protocol integration | Two-client ciphertext send/decrypt, tamper/replay tests |
-| P2-06 | Messenger UI complete with safe lifecycle actions | Reply/edit/delete/attachments/read preference E2E |
-| P2-07 | Approved group protocol integration | Add/remove/epoch/offline-member tests |
+| P2-04 | Device sessions | Enrollment, session limits and revocation |
 | P2-08 | Hosted encrypted file links | Expiry/revoke/limit/access history tests |
 | P2-09 | Protected cloud Vault + optional sync | Opt-in/no-upload tests, conflict keep-both, recovery |
-| P2-10 | Notifications, receipts, security alerts | No plaintext leak tests, status correctness |
+| P2-10 | Link and sync activity | No plaintext leak tests, status correctness |
 | P2-11 | Account/session/key recovery/privacy center | Lost-key and new-device scenarios, deletion |
 | P2-12 | Security hardening and deployment | ASVS review, CSP/XSS, abuse limits, backups, audit |
 | P2-13 | Full multi-device browser E2E and public readiness | Deployment smoke, test artifacts, independent review |
@@ -1309,10 +1213,9 @@ Do not put private keys in ordinary account export. Deleting an account requires
 ## 9.12 P2 exit gate
 
 - [ ] User-approved threat model and protocol/library choice; protocol owner identified.
-- [ ] Independent or qualified security review has evaluated the actual E2EE system and deployment architecture prior to strong security claims.
+- [ ] Independent or qualified security review has evaluated the account and storage controls prior to strong security claims.
 - [ ] Client-side encryption truly prevents ordinary server access to unwrapped keys/plaintext under the documented trust assumptions.
-- [ ] End-to-end two-account/two-device direct and group tests pass, including identity change and member removal.
-- [ ] Encrypted attachments, hosted link expiry/revocation and unauthorized retrieval tests pass.
+- [ ] Hosted link expiry/revocation and unauthorized retrieval tests pass.
 - [ ] New device and lost-key recovery cannot silently bypass encryption.
 - [ ] Opt-in cloud sync, conflict resolution and guest migration obey privacy defaults.
 - [ ] Read/delivered statuses are accurate and only claim observed events.
@@ -1348,7 +1251,7 @@ This section is the **screen-by-screen contract** for Codex. Each page must have
 - Returning local student may see resume lesson, recent saved safe experiment, and one task-led suggestion. Do not reveal filename/key/body in a public recent-items area by default.
 - Logged-in P2 user may see unread encrypted-message count, sync conflict and protected recent work, respecting notification privacy settings.
 - Welcome/tutorial is optional, dismissible and replayable from Help. Offer quick one-sentence guidance at the relevant control rather than full-screen onboarding.
-- Empty history stays useful and inviting; no fabricated completion progress or fake conversation data in production.
+- Empty history stays useful and inviting; no fabricated completion progress in production.
 - Show accurate phase availability in environments where P2 is unconfigured.
 
 ## 10.3 Explore Lab
@@ -1393,7 +1296,7 @@ This section is the **screen-by-screen contract** for Codex. Each page must have
 
 ## 10.8 Key Center
 
-**Goal:** clarify **content key**, **manual AES key**, **password unlock** and **recipient identity** with contextual language. Primary actions: generate, input, copy deliberately, hide/reveal, store safely if opt-in, select recipient, inspect fingerprint, revoke/rotate where appropriate.
+**Goal:** clarify **content key**, **manual AES key**, and **password unlock** with contextual language. Primary actions: generate, input, copy deliberately, hide/reveal, store safely if opt-in, revoke/rotate where appropriate.
 
 **Must display:** separate educational and practical key contexts; key creation/access status; never accidentally auto-fill a teacher's demo key as a real file secret. P2 identity key changes require explicit warnings.
 
@@ -1402,14 +1305,6 @@ This section is the **screen-by-screen contract** for Codex. Each page must have
 **Goal:** organize opt-in safe history and ciphertext rather than silently collect private material. Primary actions: search, filter type/date/storage, open encrypted package, inspect/redact experiment, export, delete, link manager, sync/resolution (P2).
 
 **Must display:** storage badges (`Not saved`, `Local`, `Encrypted cloud`, `Pending`, `Conflict`), record size/type, safe labels, meaningful empty state and deletion semantics. Plaintext key/private-body storage is never assumed merely because item is in Vault.
-
-## 10.10 Exchange / Messenger
-
-**Goal:** familiar private communication with cryptographic visibility only on demand. Primary actions: choose contact/group, send encrypted message, attach file, reply/react/edit/delete, search local accessible content, review identity, inspect encryption, read receipt preference.
-
-**Must display:** contact/group identity trust state, messages and status, optional attachment previews after decryption, contextual inspector, no decorative green 'fully secure' indicator without proof. Encryption/authentication and recipient trust are separate.
-
-**Complex states:** not signed in, no approved device, recipient identity changed, pending offline message, service accepted but not delivered, rejected/failed send, member removed, new group epoch, unrecognized device, expired content, deleted remote copy not guaranteed.
 
 ## 10.11 Project Showcase
 
@@ -1421,7 +1316,6 @@ This section is the **screen-by-screen contract** for Codex. Each page must have
 
 ## 10.12 Secure Share / Link Manager
 
-**Goal:** select delivery method and manage hosted ciphertext access. Local packages P1; links/contacts P2. Actions: Download `.aesx`, Copy Link, Expire, Revoke, Download Limit, View Access Events, Send to Verified Contact.
 
 **Must display:** separation of ciphertext link and decryption secret; expiry/revoke only applies to future access. Any access event is observed server behavior, not proof of reading. Handle copied/downloaded encrypted material honestly.
 
@@ -1437,11 +1331,11 @@ This section defines **security invariants**, many of which require an ADR and i
 
 ## 11.1 Threat model (minimum)
 
-**Assets:** user plaintext, decrypted original filenames, practical AES content keys, recipient/device private keys, recovery secrets, recipient safety identifiers, account sessions, cloud ciphertext blobs, encrypted attachments, metadata about users/links, progress, educational experiments.
+**Assets:** user plaintext, decrypted original filenames, practical AES keys, recovery secrets, account sessions, cloud ciphertext blobs, metadata about users/links, progress, educational experiments.
 
-**Adversaries:** malicious hosted service/operator, network attacker, attacker with a stolen sharing link, unauthorized account session, compromised/superseded device, malicious uploaded package, link/token enumeration, insider with database/blob access, malicious frontend injection (XSS), revoked group member, leaked browser storage/backup. Treat a fully compromised endpoint as potentially able to read what that endpoint legitimately decrypts; do not promise protection against that impossible situation.
+**Adversaries:** malicious hosted service/operator, network attacker, attacker with a stolen sharing link, unauthorized account session, compromised/superseded device, malicious uploaded package, link/token enumeration, insider with database/blob access, malicious frontend injection (XSS), leaked browser storage/backup. Treat a fully compromised endpoint as potentially able to read what that endpoint legitimately decrypts; do not promise protection against that impossible situation.
 
-**Properties sought:** confidentiality, ciphertext integrity, recipient correctness, observable key changes, safe access revocation semantics, bounded memory/parse safety, consistent recovery and deletion. Metadata privacy may be limited by routing and billing/abuse controls; document that clearly.
+**Properties sought:** confidentiality, ciphertext integrity, safe access revocation semantics, bounded memory/parse safety, consistent recovery and deletion. Metadata privacy may be limited by routing and billing/abuse controls; document that clearly.
 
 **Explicit non-goals:** guaranteed deletion of remote copies; preventing screenshots; perfect anonymity/metadata hiding; end-to-end plaintext search by server; proving human reading; recovering data if all authorized decryption material is lost without a protected backup; inventing custom 'post-quantum' claims.
 
@@ -1454,7 +1348,7 @@ This section defines **security invariants**, many of which require an ADR and i
 | Block count | Exactly one 16-byte block in core API | Multiple blocks through authenticated mode, hidden internally |
 | Inputs | 32-hex plaintext and key | Original text/file bytes + key access |
 | Output | Round trace, key schedule, ciphertext | Authenticated ciphertext, nonce/tag, versioned package |
-| Key exposure | Educational sample/user-selected for demonstration | Hidden/protected by default; recipient-specific wrapping where needed |
+| Key exposure | Educational sample/user-selected for demonstration | Hidden by default |
 | Use for actual secrets | **Prohibited** | Allowed only after packaging/security checks |
 | Server | None | None for P1; ciphertext-only services P2 |
 
@@ -1472,7 +1366,7 @@ This section defines **security invariants**, many of which require an ADR and i
 
 ## 11.4 Password protection / KDF policy
 
-A password is **not** itself a 128-bit random AES key. The package must record a salted, versioned, independently reviewable password-to-key process. Recommended design: derive a **key-encryption key (KEK)** from password, use it to protect a fresh random content-encryption key (DEK), then encrypt payload with DEK. This keeps key strategy consistent across generated/manual/password/recipient modes.
+A password is **not** itself a 128-bit random AES key. The package must record a salted, versioned, independently reviewable password-to-key process. Recommended design: derive a **key-encryption key (KEK)** from password, use it to protect a fresh random content-encryption key (DEK), then encrypt payload with DEK. This keeps key strategy consistent across generated, manual and password modes.
 
 - Prefer reviewed **Argon2id** in compatible environments if a maintained, audited, browser-supported implementation can be reasonably deployed, benchmarked and tested across target devices. Set versioned memory/time/parallelism parameters through a security ADR and test mobile costs.
 - Browser-native PBKDF2-SHA-256 may be an interoperability fallback only after explicit review; the current demo uses PBKDF2-250000 solely as a prototype, **not an approved production parameter**.
@@ -1503,14 +1397,13 @@ A password is **not** itself a 128-bit random AES key. The package must record a
 
 **PROVISIONAL low-complexity P1 wire proposal:** binary magic `AESX`, one-byte major version `0x01`, length-prefixed bounded header (canonical UTF-8 JSON or canonical CBOR, selected in ADR), and encrypted payload bytes. For <=25 MiB selected file, a whole-payload AES-GCM operation may be acceptable after benchmark. For larger packages, a **separate, versioned chunking design** with unique nonce per chunk, authenticated sequence, bound total length and final manifest is required; never split GCM ciphertext arbitrarily while pretending each chunk has independent integrity.
 
-**Header must contain only unavoidable public metadata:** version, algorithm suite, key-access mode, IV/nonce or its encoding, salt/KDF params when relevant, recipient-wrapped-key descriptors for P2, ciphertext length, and optional key identifier. Protected filenames, original MIME, internal file count if unnecessary publicly, contents and user notes belong **inside the encrypted payload**.
+**Header must contain only unavoidable public metadata:** version, algorithm suite, key-access mode, IV/nonce or its encoding, salt/KDF params when relevant, ciphertext length, and optional key identifier. Protected filenames, original MIME, internal file count if unnecessary publicly, contents and user notes belong **inside the encrypted payload**.
 
 **Key-access methods:**
 
 1. **Generated key:** user-held fresh DEK or securely wrapped DEK, with explicit recovery/share responsibility. No raw key in file/link.
 2. **Manual key:** 128-bit raw manual input explicitly selected; use this correctly as DEK or as wrapping key under a documented tested suite. Avoid silently changing semantics when importing old packages.
 3. **Password:** versioned KDF derives KEK; fresh DEK wrapped or equivalent reviewed design; password never stored.
-4. **Recipient-specific (P2):** encrypted DEK envelope for each authorized recipient device via approved protocol or HPKE suite, with authenticated recipient/sender identity and suite descriptors as required.
 
 **Mandatory package validation:**
 
@@ -1532,14 +1425,13 @@ interface AesxPublicHeaderV1 {
   suite: 'AES-128-GCM';
   contentType: 'encrypted-manifest'; // not original MIME
   keyAccess: {
-    mode: 'generated' | 'manual' | 'password' | 'recipient';
+    mode: 'generated' | 'manual' | 'password';
     kdf?: {
       id: 'Argon2id' | 'PBKDF2-SHA256';
       saltBase64: string;
       parameters: Record<string, number>;
     };
     wrappedKeyEnvelopes?: Array<{
-      recipientKeyId: string;
       algorithmSuite: string;
       ciphertextBase64: string;
     }>;
@@ -1566,7 +1458,6 @@ interface AesxProtectedManifestV1 {
 ## 11.6 Key custody and multi-device trust
 
 - Server receives public keys and ciphertext/wrapped keys only, not private keys or unwrapped DEKs.
-- Use a maintained protocol to authenticate recipient/device key binding. Public directory is not automatically trustworthy merely because HTTPS delivered it; define fingerprints/change checks.
 - Private keys should be protected by platform key stores/nonextractable APIs where feasible. Backup/recovery requires explicit user choice and separate design.
 - Revoking a device affects future authorization and encryption keys; does not erase prior received content.
 - Rotating identities must not silently let a malicious substituted key intercept future messages.
@@ -1584,7 +1475,6 @@ interface AesxProtectedManifestV1 {
 | Practical content DEK | Protected/ephemeral | Wrapped only with consent | Wrapped envelopes only | Never in report/log/link |
 | `.aesx` ciphertext | Explicit download/save | Yes with consent | Optional ciphertext cloud | Delete/revoke hosted copy |
 | Original filename/MIME | Private post-auth | Protected in package | Protected in package | Do not leak in public preview |
-| Recipient public identity key | Public key metadata | As needed | Directory as needed | Fingerprint/change review |
 | Device private key | Local protected | Device-specific | Not available | Backup only through protected flow |
 | Share access events | N/A | N/A | Minimal metadata, reviewed TTL | Cannot prove actual human reading |
 | Notification content | Generic | Optional prefs | Minimal routing | No secret body preview default |
@@ -1600,19 +1490,18 @@ interface AesxProtectedManifestV1 {
 | Revoke hosted link | Stop future hosted ciphertext requests | Remove copies already fetched or secret shared elsewhere |
 | Delete local Vault entry | Remove local stored ciphertext/metadata according to browser API | Force physical secure erasure on every device/storage medium |
 | Delete message for everyone | Send supported deletion requests | Prevent screenshots, exports, offline copies or uncooperative clients |
-| Set disappearing timer | Hide/remove content in cooperating clients per policy | Absolute nonretention in backups/recipients |
 | Expire link | Deny hosted retrieval after expiry | Revoke previously obtained key/ciphertext copies |
 
 ## 11.9 Secure build and deployment controls
 
-- Enforce CSP with nonces/hashes and no uncontrolled inline script execution for production; do not copy the prototype's single inline script into an open-origin account+E2EE deployment without hardening.
+- Enforce CSP with nonces/hashes and no uncontrolled inline script execution for production; do not copy the prototype's single inline script into an public account deployment without hardening.
 - No dynamic HTML injection from untrusted filenames, messages, markdown or decrypted content. Escape text and sanitize any allowed rich content.
-- Use safe attachment downloads, `Content-Disposition` constraints, MIME protection and no arbitrary source execution.
+- Use safe AESX downloads, `Content-Disposition` constraints, MIME protection and no arbitrary source execution.
 - Dependency and supply-chain management, CI scanning and pinned versions; secure secret storage in backend environment.
 - No credentials, private keys or raw passwords in source, `.env.example`, dev screenshots, console output, analytics or error reports.
 - Strong session management and CSRF protection for cookie auth; strict origin checks, frame/permissions policies and rate limits.
 - Key/timing side channels considered: custom educational AES must not process real sensitive files; native crypto used for practical flows.
-- Use documented update/migration strategy for package formats and E2EE clients; a migration must not make old ciphertext silently undecryptable without notice.
+- Use documented update/migration strategy for package formats; a migration must not make old ciphertext silently undecryptable without notice.
 
 ---
 # 12. Data schemas, APIs, and event conventions
@@ -1637,7 +1526,6 @@ type VerificationStatus =
   | 'failed'
   | 'unavailable_reference';
 
-type RecipientTrust = 'unverified' | 'verified' | 'changed' | 'revoked';
 
 type DeliveryStatus =
   | 'local_queued'
@@ -1698,11 +1586,7 @@ No unwrapped content keys in IndexedDB by default. If user explicitly opts into 
 | `devices` | ID, owner, public identity key fingerprint, state, last_seen | Device approval/revocation |
 | `user_key_directory` | authenticated public key records/version/change evidence | Key substitution threat requires mitigation |
 | `contacts` | owner ID, contact ID, trust preference | Private social graph minimization |
-| `conversations` | ID, kind, metadata version | Content ciphertext only |
-| `conversation_members` | conversation, device/member, role, membership epoch | Enforce membership for each request |
-| `encrypted_messages` | id, conversation, sender device, ciphertext, protocol metadata, statuses | No plaintext body |
 | `message_events` | id, message, event type, encrypted content when appropriate | Edits/deletes/reactions depend on protocol |
-| `encrypted_attachments` | id, ciphertext object key, length, owner/ACL, wrapped key ref | Private storage only |
 | `ciphertext_objects` | id, owner, storage object, length, version, deletion state | Optional cloud Vault |
 | `shared_links` | id, owner, object, token hash, expiry, limit, revoked | Ciphertext retrieval access only |
 | `shared_link_events` | id, link, event type, timestamp, minimal metadata | Retention policy; no raw token |
@@ -1712,7 +1596,7 @@ No unwrapped content keys in IndexedDB by default. If user explicitly opts into 
 | `notification_preferences` | owner, category toggles/privacy flags | Minimal personal content |
 | `security_events` | owner, device/session/key event, timestamp, minimal context | No secret key logging |
 
-Use database constraints: foreign keys, unique idempotency keys, membership/revision constraints, check constraints for allowed states, and transactional permission changes. Encrypt database storage at rest as defense in depth, but remember server-side disk encryption **does not equal E2EE**.
+Use database constraints: foreign keys, unique idempotency keys, revision constraints, check constraints for allowed states, and transactional permission changes. Encrypt database storage at rest as defense in depth, but remember client-side encryption protects the package before upload.
 
 ## 12.4 Suggested API groups — P2
 
@@ -1735,14 +1619,6 @@ These are **endpoint families**, not final endpoint contracts. Use `/api/v1` ver
 /me/devices/:id/revoke                  POST
 /me/identity-key-directory             GET / POST (authenticated key records)
 
-/contacts                               GET / POST
-/contacts/:id/trust                     PATCH (client trust metadata)
-/conversations                          GET / POST
-/conversations/:id                      GET
-/conversations/:id/members              GET / POST / DELETE with rekey constraints
-/conversations/:id/messages             GET / POST ciphertext only
-/conversations/:id/events               GET / POST encrypted events
-/messages/:id/receipts                  POST opt-in delivery/read events
 
 /objects                                POST object-init
 /objects/:id                            GET metadata / DELETE authorized
@@ -1766,20 +1642,15 @@ These are **endpoint families**, not final endpoint contracts. Use `/api/v1` ver
 /me/protected-backups                   GET / POST / DELETE reviewed encrypted blobs
 ```
 
-**Critical:** The backend **must not** accept a `plaintext`, `fileBytesOriginal`, `unwrappedAesKey`, `password`, or `privateKey` field for normal encrypted-file/message APIs. Use typed validation and negative tests that reject accidental secret field injection. Do not log full request bodies for endpoints carrying ciphertext, KDF params or identity metadata.
+**Critical:** The backend **must not** accept a `plaintext`, `fileBytesOriginal`, `unwrappedAesKey`, `password`, or `privateKey` field for encrypted-file storage APIs. Use typed validation and negative tests that reject accidental secret field injection. Do not log full request bodies for endpoints carrying ciphertext, KDF params or identity metadata.
 
 ## 12.5 Event/notification conventions
 
 | Event name | Origin | User-facing meaning | Never claim |
 |---|---|---|---|
-| `message.local_queued` | Sender client | Waiting for connection/send | Delivered |
-| `message.service_accepted` | Server transaction | Encrypted item stored/accepted | Recipient saw it |
-| `message.client_delivered` | Recipient client acknowledgment | Client received/processed ciphertext | Human read it |
-| `message.read_reported` | Recipient opt-in | Recipient client reported opened | Guaranteed human reading |
 | `share.link_revoked` | Server transaction | Future hosted retrieval blocked | Downloads erased |
 | `share.ciphertext_retrieved` | Server observation | Hosted encrypted data retrieved | Decrypted/read |
 | `vault.sync_conflict` | Revision comparison | Two versions need review | Last-write-wins permitted |
-| `identity.key_changed` | Verified key directory event | Recipient identity needs review | New key is automatically safe |
 | `device.revoked` | Account/device policy | Future authorized access restricted | Earlier exports remotely deleted |
 
 ## 12.6 Synchronization state machine
@@ -1800,7 +1671,7 @@ No transition LOCAL_ONLY → UPLOADING merely because internet returns.
 
 ## 12.7 Browser events and no-leak rules
 
-Do not put plaintexts, keys, session cookies, authentication responses, sensitive filenames or recipient key identity material into browser location hashes/query parameters, web analytics, default error monitoring events or shared clipboard without explicit user action. Sensitive UI state should be cleared on explicit close/log-out where possible, but do not falsely guarantee secure erasure of JavaScript memory.
+Do not put plaintexts, keys, session cookies, authentication responses, sensitive filenames or identity data into browser location hashes/query parameters, web analytics, default error monitoring events or shared clipboard without explicit user action. Sensitive UI state should be cleared on explicit close/log-out where possible, but do not falsely guarantee secure erasure of JavaScript memory.
 
 # 13. Accessibility, responsiveness, animation, and performance
 
@@ -1866,7 +1737,7 @@ Mobile navigation must leave enough space for touch targets and device safe area
 | Browser E2E | Project Showcase arbitrary vector, Lab drilldown, Academy links, AES-GCM receive | P0/P1 |
 | Security negative tests | Invalid package/header, tampering, wrong key, IV/tag wrong, path traversal | P1/P2 |
 | Backend API tests | AuthN/AuthZ/IDOR, device/revoke/link limit, message idempotency, sync conflicts | P2 |
-| Multi-client E2E | Sender/receiver on separate browser contexts/devices, group membership, offline reconnect | P2 |
+| Multi-client E2E | Accounts and guest link retrieval across separate browser profiles | P2 |
 | Accessibility | axe, keyboard-only, screen reader inspection, reduced motion | Every exposed UI |
 | Visual regression | Dark/mobile/White/screens/empty/errors/interactions | P0/P1/P2 |
 | Operational | Deploy smoke, health checks, CSP, rate limits, backup/restore, incident drill | P2 |
@@ -1917,12 +1788,9 @@ Mobile navigation must leave enough space for touch targets and device safe area
 
 ## 14.5 P2 security/user journey tests
 
-- Unauthenticated caller cannot retrieve account ciphertext blobs, device list, key directory changes or conversations beyond explicit link policy.
+- Unauthenticated caller cannot retrieve account ciphertext blobs, device list or Vault records beyond explicit link policy.
 - User A cannot read User B's ciphertext through guessed IDs (even though ciphertext should remain unreadable, unauthorized retrieval still matters).
-- Recipient fingerprint change is surfaced; sending cannot silently proceed as 'verified'.
 - Device revoke prevents future authorized delivery, while existing retrieved copies are not falsely described as erased.
-- Group add/remove changes future message access according to selected protocol.
-- Read receipts suppressed when disabled and never falsely claim human reading.
 - Hosted link expiry/revoke/limit stops future authorized hosted access; exact semantics tested and documented.
 - Server log/database inspection reveals no plaintext/private keys under ordinary operating conditions.
 - Opted-out categories never synchronize even on reconnection.
@@ -1940,7 +1808,7 @@ Mobile navigation must leave enough space for touch targets and device safe area
 - P1 `.aesx` reference fixtures, interoperability/round-trip tests and known tampered negative fixture.
 - P2 authorization/multi-device test matrix, security review and threat-model review status.
 - `TESTING.md` must distinguish **not run**, **passed**, **failed**, **skipped with reason**.
-- No claims of “100% secure”, “guaranteed full grade”, “audited”, “verified sender”, or “fully E2EE” without supporting evidence and caveats.
+- No claims of “100% secure”, “guaranteed full grade”, “audited” or “independently reviewed” without supporting evidence and caveats.
 
 ---
 # 15. Codex operating protocol and deliverable files
@@ -1974,7 +1842,7 @@ Before editing source, Codex must:
 - **No private-data leaks:** do not log raw keys/plaintexts while debugging; use synthetic examples and public test vectors.
 - **Review dependencies:** justify cryptographic/security libraries, pinned versions, maintenance and browser compatibility.
 - **Refactor deliberately:** code should be modular, typed, accessible, testable and documented; avoid one 120KB generated component as the finished architecture.
-- **Security before convenience:** never weaken E2EE/recovery/privacy invariants to make the interface look complete.
+- **Security before convenience:** never weaken recovery and privacy invariants to make the interface look complete.
 - **UI originality:** use the current HEXFIELD as the visual anchor, but improve typography, composition, interactions and information hierarchy. Do not swap it for an off-the-shelf sidebar/dashboard theme.
 - **Communicate checkpoints:** after each milestone, summarize what changed, tested commands/results, risks, screenshots and next milestone. No vague “almost done” claims.
 
@@ -2034,13 +1902,13 @@ A progress entry should never say `42 passed` unless the command actually ran an
 
 ## 15.6 Questions protocol
 
-Ask the user **one grouped, decision-relevant question at a time** when a decision materially changes security, provider cost/deployment, course rubric or irreversible data format. Offer a recommended default and consequences. For ordinary UI details or small internal implementation choices, choose responsibly, document the rationale and continue. Do not stall P0 over hosting or P2 group size.
+Ask the user **one grouped, decision-relevant question at a time** when a decision materially changes security, provider cost/deployment, course rubric or irreversible data format. Offer a recommended default and consequences. For ordinary UI details or small internal implementation choices, choose responsibly, document the rationale and continue. Do not stall P0 over hosting.
 
 Examples of true approval gates:
 
 - If **new instructor guidance** later explicitly mandates AES T-tables, request the exact new wording and revise only the academic implementation ADR; current brief does not mandate them.
 - Is P2 intended for real public Internet users and real confidential messages, or a university/private demonstration?
-- Does the user accept a specific maintained E2EE protocol, key-recovery trust model and hosting provider/cost?
+- Which hosting provider and backup custody apply?
 - Which exact `.aesx` versioned format and KDF should be frozen for interoperability once P1 crypto review is complete?
 
 ## 15.7 Files expected at each gate
@@ -2049,7 +1917,7 @@ Examples of true approval gates:
 
 **P1 deliverable:** complete HEXFIELD student interface; Academy content; full Lab and Playground; real local `.aesx` creator/receiver/batch; package protocol specification; tested local Vault/offline behavior; accessibility and mobile reports.
 
-**P2 deliverable:** complete connected service and client; auth/device/recipient protocol; audited/reviewed E2EE implementation as applicable; direct/group Messenger; hosted links; ciphertext cloud sync; operational/deployment docs; security/threat-model review, negative tests, migration/backup plan.
+**P2 deliverable:** complete connected service and client; account and device sessions; hosted links; ciphertext cloud sync; operational/deployment docs; security/threat-model review, negative tests, migration/backup plan.
 
 **Final handoff:** installation/run/deploy/test commands, `.env.example`, updated README, UX screenshots, accurate phase completion grid and known limitations. Every locally runnable workflow should have a reproducible guide on **Windows as well as typical Unix environments** where practical. Commands should be flush-left within fenced command blocks for easy copying.
 
@@ -2057,7 +1925,6 @@ Examples of true approval gates:
 
 - **P0 hard gate:** no full app completion claim before original Project 6 passes independently.
 - **P1 hard gate:** no “real local encryption ready” claim before authenticated `.aesx` round-trip and failure tests pass.
-- **P2 hard gate:** no “secure end-to-end Messenger” claim until the actual protocol and implementation receive appropriate security review; UI can be built early but must be labelled clearly.
 - On unresolved security/design issues, maintain a detailed blocker and continue unrelated safe work. Prefer honest partial feature completion to a fake feature or an ad-hoc cryptographic shortcut.
 
 # 16. Work breakdown, milestones and phase exit gates
@@ -2097,8 +1964,6 @@ F0 — Baseline audit / architecture / design tokens
            ├── P2.2 Accounts and trusted devices
            ├── P2.3 Ciphertext API/storage
            │      │
-           │      ├── P2.4 Direct messenger + attachments
-           │      ├── P2.5 Group membership and key epochs
            │      └── P2.6 Hosted secure links
            ├── P2.7 Encrypted Vault sync/recovery
            └── P2.8 Notifications, operational hardening, security review
@@ -2122,11 +1987,9 @@ F0 — Baseline audit / architecture / design tokens
 | **P1.5** | Practical crypto domain | WebCrypto AES-GCM service, reviewed AESX-1, KDF/key access | Round-trip, tamper, malformed-format tests |
 | **P1.6** | Local sharing workflows | Encrypt, Receive, batch, Key Center, download | File equality tests, privacy checks |
 | **P1.7** | Local Vault & offline | Opt-in IndexedDB, local history, service worker, conflict-free local UX | Offline, storage, privacy and accessibility tests |
-| **P2.1** | Connected security contracts | Threat model, E2EE protocol selection, recovery/data retention ADRs | Signed review; no guess-based cryptography |
+| **P2.1** | Connected security contracts | Threat model, recovery and data retention decisions | Signed review; no guess-based cryptography |
 | **P2.2** | Account & devices | Passkeys, sessions, device trust and key directory | Multi-device negative and recovery tests |
 | **P2.3** | Ciphertext platform | API, PostgreSQL, private blob storage, ACL/quotas | AuthZ, IDOR, rate-limit and storage tests |
-| **P2.4** | Encrypted direct messaging | Vetted E2EE integration, attachments and receipts | Two-client encrypted send/decrypt |
-| **P2.5** | Group chat security | Membership epochs/key updates and UI | Add/remove/offline-key tests |
 | **P2.6** | Hosted shares | Link generation, expiry, revoke, caps, events | Authorization and expiry/revoke tests |
 | **P2.7** | Cloud Vault and recovery | Opt-in protected sync, conflict resolution, backup | Never-sync-without-consent and conflict tests |
 | **P2.8** | Notifications & hardening | Account privacy, alerts, telemetry, CSP/operations | Review, browser E2E and deployment report |
@@ -2170,10 +2033,7 @@ If time is constrained **after P0 passes**, finish in this order: (1) reliable L
 | Offline | Local AES/lessons/file crypto when ready | P1 |
 | Global search/Help | Keyboard/pointer discoverability | P1 |
 | Optional accounts | Passkey/fallback auth, secure sessions | P2 |
-| Devices/recipient trust | Verified/changing identities with warnings | P2 |
-| E2EE 1:1 | Actual vetted E2EE protocol and two-client proof | P2 |
-| E2EE groups | Correct membership and key lifecycle | P2 |
-| Rich chat | Replies, reacts, edits, deletes, expiry, receipts | P2 |
+| Device sessions | Enrollment, session limits and revocation | P2 |
 | Hosted links | Expiry, revoke, optional download limits | P2 |
 | Encrypted sync | Opt-in cloud, conflict preservation, recovery | P2 |
 | Notifications | Quiet private alerts and accurate statuses | P2 |
@@ -2226,9 +2086,7 @@ Do not promise a guaranteed grade; give a reproducible submission path.
 | Password KDF too weak/too slow | Guessing risk or unusable mobile UX | Audited Argon2id/PBKDF2 ADR + benchmark/compatibility tests | P1 |
 | `.aesx` parser accepts malicious fields | Data exposure/path traversal | Versioned bounded schema, AAD, authenticated manifest, negative tests | P1 |
 | Sensitive history/sync by default | Privacy surprise | Explicit save, client-side encryption and opt-in per category | P1/P2 |
-| Own E2EE protocol invented | Severe security flaws | Maintained reviewed integration, threat model, qualified review | P2 |
 | Account reset falsely restores messages | Broken privacy promise | Separate key backup/recovery model and honest error states | P2 |
-| Group member removal implies history erasure | False guarantee | Epoch-based future access, explicit nonrevocation of copies | P2 |
 | Hosted link accidentally contains key | Secret disclosure | Ciphertext-only link, separate handoff, secure random token | P2 |
 | Excessive project scope delays course submission | Miss P0 academic value | P0 hard gate and independent release | P0/P1 |
 | Accessibility/motion ignored | Student exclusion | WCAG AA target, static alternate, keyboard/touch tests | All |
@@ -2244,11 +2102,10 @@ The remaining questions are **intentionally explicit**. They were not establishe
 |---|---|---|---|
 | **Q3** | What is P2's intended audience? Real public users versus private academic deployment/demo? | Real product **design target**, but no public security claim until reviewed | Before P2 infrastructure/security architecture |
 | **Q4** | Hosting provider, domain, budget, usage quota and data region? | Provider-neutral design; ask before provisioning billable resources | P2 deployment |
-| **Q5** | Which vetted E2EE protocol/library and exact safety model for groups/devices? | Evaluate maintained HPKE/MLS-compatible implementations and protocol choices; conduct security review; no custom ratchet | **Hard P2 blocker** |
 | **Q6** | What client-side protected key backup/recovery model is acceptable? | User-held recovery secret or authorized device handover; no hidden server escrow | P2 key recovery |
 | **Q7** | Final `.aesx` serialization/KDF/streaming format and compatibility version? | Freeze AESX-1 via ADR, test fixtures; prefer secure reviewed password KDF | Before P1 production package release |
 | **Q8** | Exact file/batch limits and cloud capacity? | 25 MiB/file provisional, measured batch cap, cloud quota set by deployment | P1 large file / P2 hosting |
-| **Q9** | Link access-log retention, encrypted message retention, device limits, group size? | Minimal retention, short TTL, small starter group cap; publish before launch | P2 policy |
+| **Q9** | Link access history retention and device limits? | Short retention and documented limits | P2 policy |
 | **Q10** | Final mastery threshold and accessibility accommodations? | 85% target, validated answer bank, targeted practice and unlimited retries | P1 lesson release |
 | **Q11** | Brand domain/logo/trademark rights for HEXFIELD? | HEXFIELD selected working public product name; domain/trademark check before public launch | P2 public branding |
 | **Q12** | Is source code meant to be public/open-source or private course submission? | Private repo during development, no embedded secrets; ask before release | Public distribution |
@@ -2262,7 +2119,7 @@ The remaining questions are **intentionally explicit**. They were not establishe
 - Small accessibility improvements or visual refinements that do not change the agreed UX.
 - Optimizing code/data layout, lazy-loading, typed schemas and testing architecture.
 
-**Codex must not decide alone:** adopting a new trusted decryption party, storing unwrapped keys, custom E2EE protocol, claiming certified security, publishing user data/keys, opening billable infrastructure without authorization, changing course requirement interpretation without noting ambiguity, or replacing the approved HEXFIELD visual language.
+**Codex must not decide alone:** adopting a new trusted decryption party, storing unwrapped keys, claiming certified security, publishing user data/keys, opening billable infrastructure without authorization, changing course requirement interpretation without noting ambiguity, or replacing the approved HEXFIELD visual language.
 
 # 19. Reference materials and provenance
 
@@ -2272,16 +2129,13 @@ The remaining questions are **intentionally explicit**. They were not establishe
 2. **`HEXFIELD — Interactive Cryptography Experience`** — `hexfield_interactive_concept.html`, selected interactive design prototype. Contains real educational AES-128 calculations and a limited local WebCrypto GCM demonstration, but **not** production `.aesx` interoperability or real P2 backend services.
 3. **`hexfield_design_research.md`** — concept research, PhET/Mathigon/Brilliant/Bret Victor-inspired learning patterns, usability testing ideas, and precise real-versus-simulated HTML boundaries.
 4. **`AES_Studio_Product_Design_V1.md`** — all 43 confirmed choices and consolidated earlier security, phase, curriculum and sitemap contracts; later HEXFIELD branding/navigation supersedes earlier AES Studio theme/sidebars, not feature scope.
-5. Current conversation product decisions: guest-first; dual local/online sharing; adaptive Key Center, learning/mastery, full Playground, privacy-first notifications/sync/device/recovery, Messenger, Showcase and complete P0/P1/P2 vision.
+5. Current conversation product decisions: guest-first; portable packages and hosted sharing; adaptive Key Center, learning/mastery, full Playground, in-app activity, account sessions, Workshop sync and Showcase and complete P0/P1/P2 vision.
 
 ## 19.2 Public technical standards and authoritative references
 
 - **NIST FIPS 197 (updated 2023), Advanced Encryption Standard:** https://csrc.nist.gov/pubs/fips/197/final — canonical AES specification, rounds, state and key expansion.
 - **NIST SP 800-38D, GCM/GMAC:** https://csrc.nist.gov/pubs/sp/800/38/d/final — authenticated encryption and nonce/tag rules. As of November 2026 NIST has opened a revision process (June 2026 pre-draft call); treat a proposal as a proposal until a final revision is published: https://csrc.nist.gov/news/2026/gcm-and-gmac-block-cipher-modes-of-operation .
 - **MDN Web Crypto SubtleCrypto:** https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto — secure-context and API behavior, with implementation/browser compatibility checks.
-- **RFC 9180, Hybrid Public Key Encryption (HPKE):** https://www.rfc-editor.org/rfc/rfc9180 — per-recipient key protection reference; not a full messaging protocol by itself.
-- **RFC 9420, Messaging Layer Security (MLS):** https://www.rfc-editor.org/rfc/rfc9420 — group E2EE/key establishment standard; use a reviewed maintained implementation and protocol integration.
-- **RFC 9750, MLS Architecture:** https://www.rfc-editor.org/rfc/rfc9750 — group messaging architecture context.
 - **OWASP Application Security Verification Standard (ASVS):** https://asvs.owasp.org/ — modern web application verification framework; adapt the actual relevant requirements.
 - **W3C WCAG 2.2:** https://www.w3.org/TR/WCAG22/ — accessibility requirements for keyboard, focus, contrast, motion and interactive controls.
 - **PhET research:** https://phet.colorado.edu/en/research — interactive simulation design inspiration.
@@ -2302,7 +2156,7 @@ Use the following prompt **together with this Markdown file, the HEXFIELD HTML, 
 >
 > Next build the complete student/local experience (full Visual Lab Watch/Explore/Deep Dive, Key Schedule, nine-module Academy, Playground Compare/Avalanche, verified exercises, real WebCrypto AES-GCM file/text/batch package encryption, guest Receive Center, Key Center, local Vault, help/search, offline and accessible mobile/desktop UX). Do not use the educational AES implementation for real file security.
 >
-> Finally build the connected P2 product (accounts/passkeys, device and recipient identity trust, reviewed E2EE 1:1/group messaging, attachments, controlled hosted encrypted shares, opt-in ciphertext cloud sync, privacy-first notifications, protected recovery). **Do not invent a custom messaging security protocol or label connected features secure without a documented threat model, reviewed protocol and passing security tests.** Stop behind a clear security-approval gate if those high-risk choices remain unresolved, but continue safe independent work.
+> Build the Connected service with accounts, device sessions, Cloud Vault, Secure Links and Workshop sync. Review the threat model and verify account isolation, ciphertext handling and recovery before production.
 >
 > Keep a persistent `PROGRESS.md`, `TESTING.md`, `OPEN_QUESTIONS.md`, architecture ADRs, changelog, tests and accurate screenshots. After every meaningful milestone run real tests and update status. Ask me only decision-changing questions that cannot reasonably be resolved from the plan; offer a recommendation, and do not repeat questions the plan already answers. Never pretend a mock action worked, never fabricate screenshots or verification, never store or log raw private data by default. Work toward the **entire project**, not a superficial static demo; maintain phase gates and a reproducible handoff.
 >
@@ -2319,8 +2173,7 @@ Use the following prompt **together with this Markdown file, the HEXFIELD HTML, 
 - [ ] Implement and verify actual lookup-table AES-128 before visual embellishment.
 - [ ] Build exercises and animations from real computed mathematical states.
 - [ ] Treat practical `.aesx` + local GCM as a separate verified crypto domain.
-- [ ] Never fabricate a secure Messenger by only attaching ciphertext to a chat interface.
-- [ ] Implement explicit local/cloud/key custody, recipient trust and recovery states.
+- [ ] Implement explicit local/cloud/key custody, account and recovery states.
 - [ ] Provide genuine desktop/mobile/browser test evidence.
 - [ ] Maintain progress and open-decision documents as work proceeds.
 - [ ] Deliver an original, understandable, polished, maintainable application—not a one-page mockup.
@@ -2426,7 +2279,7 @@ Both values are independently established AES-128 reference outputs, not “pass
 - [ ] The standard and zero vectors pass, and additional independent oracle comparisons pass.
 - [ ] Round 10 demonstrably omits MixColumns.
 - [ ] Showcase Guided and Free modes operate without login or network after initial resources are available.
-- [ ] A course evaluator can complete the walkthrough without touching the Messenger, Vault or cloud features.
+- [ ] A course evaluator can complete the walkthrough using the standalone Workshop.
 - [ ] Source code, README, test logs, screenshots and requirement checklist reflect what actually works.
 
 # 22. Concrete Codex task sequence and verified gates
@@ -2479,10 +2332,8 @@ Do not build fake interactive Lab animations before P0.06 establishes real data.
 | Track | Work items | Required approval/test gate |
 |---|---|---|
 | P2-A Architecture & threat model | Decide actual deployment audience, protocol/library, data region, budget, key custody/recovery and retention ADR | User approval **before claiming secure connected deployment** |
-| P2-B Accounts/devices | Optional signup, passkeys/fallback, session list, revocation, sender/recipient identity fingerprint | Authentication tests + cryptographic identity substitution tests |
-| P2-C Ciphertext services | Authorized message/attachment storage, quotas, download tokens, authorization, deletion | Cross-user access denial/IDOR, rate limits, audit trails without secret leakage |
-| P2-D Direct chat | Maintained vetted E2EE integration, direct delivery, attachments, optional receipts, search/edits/deletion | Multi-client end-to-end, offline, tamper and compromised-session tests |
-| P2-E Groups | Membership and epoch changes, per-device key access and history rules | Remove/add/compromise/offline participant tests |
+| P2-B Accounts/devices | Optional signup, passkeys/fallback, session list and revocation | Authentication and device lifecycle tests |
+| P2-C Ciphertext services | Authorized ciphertext storage, quotas, download tokens, authorization, deletion | Cross-user access denial/IDOR, rate limits, audit trails without secret leakage |
 | P2-F Hosted sharing | Expiring/revocable/download-limited encrypted links, metadata privacy, access history | Expiration and revocation enforce **future hosted** access only |
 | P2-G Cloud and recovery | Opt-in encrypted sync, conflict preservation, device migration, recovery without hidden escrow | Local-only data never syncs silently, encrypted recovery tested |
 | P2-H Notifications and release | Privacy-first alerts and real status semantics, abuse control, security/operations review | No fabricated read/decrypted claims; independent security review appropriate to exposure |
@@ -2501,9 +2352,8 @@ P0 E2E:    real screenshots of Free Testing, each round selector and K0…K10 ga
 P1 crypto: AEAD encrypt/decrypt, authentication failures, AESX-1 parser fuzz/negatives
 P1 UX:     Academy 9 modules, Lab animated/static, Avalanche computed, accessible flows
 P1 offline: reload and continue without network, local data preferences, opt-in export
-P2 auth:   sessions, roles, recipient key changes, device approval and revoked access
+P2 auth:   enrollment, session limits and revoked access
 P2 data:   cross-account isolation, hosted link expiration/caps, sync conflicts and privacy
-P2 E2EE:   actual client-to-client ciphertext transfer, group membership and key epochs
 ```
 
 Every screenshot is a capture from the *running app*, not a generated or edited substitute. For every failed command, record the failure and fix it; do not write a false pass label.
@@ -2522,12 +2372,12 @@ Every screenshot is a capture from the *running app*, not a generated or edited 
 | Grader demonstration | Generic portfolio flows might obscure course rubric | Locked 10-step instructor walkthrough and no-login requirement. |
 | Resolved design choices | Black/White and HEXFIELD name appeared as open | Locked HEXFIELD / dark citron as selected; White is the previously accepted second theme. |
 | Implementation handoff | Generic task list could encourage mock UI before math | Added concrete P0.01–P0.12 and P1/P2 work tickets with test evidence. |
-| Security | P2 connected product is much riskier than academic P0 | Explicit P2 threat-model/protocol/approval gate; no false E2EE or recovery claims. |
+| Security | P2 connected product is much riskier than academic P0 | Explicit P2 threat-model/protocol/approval gate; verify account and recovery behavior. |
 | Documentation version | Old prompts referred to v1 filename | Updated kickoff and source precedence to **this V2 master**. |
 
 ## 23.2 The status of product decisions
 
-**Already agreed, do not ask again:** HEXFIELD name, black/citron design direction, no fixed left sidebar, connected Workbench/Lab/Academy/Playground/Showcase/Vault/Exchange architecture, complete P0/P1/P2 vision, all 43 feature choices, guest-first learning, round/key exploration, adaptive learning/mastery, locally encrypted packages, recipient flows, group messaging as a product target, transparent sync/recovery, privacy-first notifications and link management.
+**Already agreed, do not ask again:** HEXFIELD name, black/citron design direction, no fixed left sidebar, connected Workbench/Lab/Academy/Playground/Showcase/Vault architecture, complete P0/P1/P2 vision, guest-first learning, round/key exploration, adaptive learning/mastery, locally encrypted packages, transparent sync/recovery, privacy-first notifications and link management.
 
 **Engineering defaults Codex may choose with an ADR:** React/TypeScript/Vite, test runner, CSS organization, route library, pure AES data types, nonsecurity UI refinements, performance and accessibility implementation. Exact third-party package versions must be checked at implementation time.
 
@@ -2536,7 +2386,6 @@ Every screenshot is a capture from the *running app*, not a generated or edited 
 1. **P1 package compatibility/security:** final AESX-1 binary/canonical serialization, protected payload layout, password KDF and key-wrapping scheme; freeze with fixtures and negative tests before releasing production packages. Codex can propose a reviewed default and record the ADR.
 2. **P1 practical limits:** actual file/batch size defaults based on memory benchmarks; 25 MiB/file remains a provisional starting guardrail, not a promise of unlimited streaming.
 3. **P2 product exposure:** public Internet product versus restricted academic/private deployment. The threat and abuse model differ significantly.
-4. **P2 cryptographic identity and vetted messaging protocol:** user-approved protocol/library, device trust/verification, group membership, recovery and independent review. **This is a hard security gate.**
 5. **P2 operations:** hosting provider, billable budget, domain/trademark checks, data residency, quotas, retention of content and metadata, public/open-source policy. Obtain explicit approval before purchasing/provisioning or public launch.
 
 **Default recommendation:** Build and thoroughly verify P0 first. Build the full P1 student product second. Document P2 architecture and UI requirements now; complete connected functionality only with proper security and deployment decisions. No need to make the user answer P2 hosting/protocol questions merely to start the university deliverable.
@@ -2548,7 +2397,7 @@ Every screenshot is a capture from the *running app*, not a generated or edited 
 - Do **not** weaken the course requirement to a single final ciphertext or omit per-round expanded keys.
 - Do **not** switch the core academic AES-128 implementation to AES-192/256, ECB file mode, or an unrelated cryptography library that hides all internal operations.
 - Do **not** use the custom table-driven educational AES for real-world confidential files/messages.
-- Do **not** invent a custom E2EE messaging protocol, store unprotected secrets in ciphertext blobs, or promise impossible deletion/recovery.
+- Keep secrets out of hosted data and document what deletion and recovery cover.
 - Do **not** mark a phase complete because only its pages render; require actual functionality and passing independent tests.
 
 ## 23.4 Required final deliverables to the user
@@ -2561,7 +2410,6 @@ At each P0/P1/P2 gate Codex must provide:
 4. Tests executed and exact results, including independent reference checks.
 5. A feature-by-feature acceptance summary distinguishing **working**, **limited**, **blocked** and **not built**.
 6. User-observable demo instructions plus privacy/security limitations.
-7. No release claims that exceed the evidence. An education project is not automatically a production-grade secure messenger.
 
 **This V2 master is the implementation source of truth. Do not repeat already resolved assignment questions.**
 

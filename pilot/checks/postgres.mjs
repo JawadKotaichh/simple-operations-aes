@@ -32,15 +32,13 @@ test('PostgreSQL serializes revisions, redemptions, deletion and quota across in
     await second.clear(owner);
     await assert.rejects(first.read(owner, row.id), { status: 404 });
     const retired = '@retire-' + randomUUID() + ':hexfield.local';
-    const reservation = await first.reserveMedia(retired, 8);
     const results = await Promise.allSettled([
       first.write(retired, { kind: 'package', payload: bytes }), second.retire(retired),
     ]);
     assert.equal(results[1].status, 'fulfilled');
     if (results[0].status === 'rejected') assert.equal(results[0].reason.status, 403);
-    await first.releaseRejectedMedia(reservation);
     assert.equal(await first.usage(retired), 0);
-    await assert.rejects(second.reserveMedia(retired, 1), { status: 403 });
+    await assert.rejects(second.createLink(retired, bytes, 1, null), { status: 403 });
   } finally {
     await Promise.all([first.clear(owner), second.clear(other)]);
     await Promise.all([first.close(), second.close()]);

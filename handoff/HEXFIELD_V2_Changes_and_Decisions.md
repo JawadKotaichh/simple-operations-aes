@@ -13,9 +13,9 @@
 ## Choices Codex should not silently assume
 
 - P1: finalize and test `.aesx` serialization, authenticated metadata, password KDF/key wrapping, safe file-size caps before shipping compatible packages.
-- P2: decide whether the target is a real public platform or restricted demonstration; then approve a vetted E2EE protocol, multi-device recovery/trust model, hosting budget, domain, data region, retention and quotas.
+- P2: decide whether the target is a real public platform or restricted demonstration; then approve identity provider and account recovery policy, hosting budget, domain, data region, retention and quotas.
 - Public launch: perform a name/trademark/domain check and agree whether to open-source the repository.
 
 ## Recommended action
 
-Begin P0 now. Review genuine AES test evidence and the instructor-facing Showcase before authorizing the full P1. Build P2 only after the security architecture is approved; never market simulated messaging as secure messaging.
+Begin P0 now. Review genuine AES test evidence and the instructor-facing Showcase before authorizing the full P1. Build P2 only after the security architecture is approved.
