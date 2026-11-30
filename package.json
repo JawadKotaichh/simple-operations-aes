@@ -5,11 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "start": "node server.js",
-    "start:connected": "node --env-file-if-exists=pilot/.env pilot/local-stack.mjs start",
-    "connected:account": "node --env-file-if-exists=pilot/.env pilot/local-stack.mjs account",
-    "connected:backup": "node --env-file-if-exists=pilot/.env pilot/local-stack.mjs backup",
-    "connected:restore": "node --env-file-if-exists=pilot/.env pilot/local-stack.mjs restore",
+    "start": "node --env-file-if-exists=.env server.js",
+    "start:connected": "npm start",
     "build": "node scripts/build.js",
     "check": "node --check src/aes.js && node --check src/app.js && node --check src/secure.js && node --check sw.js && node --check server.js",
     "verify": "npm run check && npm run lint && npm run typecheck && npm test && npm run build && node scripts/verify-build.js",
@@ -20,7 +17,7 @@
     "lint": "eslint ."
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "devDependencies": {
     "axe-core": "4.11.1",

@@ -2,26 +2,50 @@ import { api, setupStorage } from './storage-ui.mjs';
 import { setupAccount } from './account.mjs';
 import { setupWorkshopSync } from './workshop-ui.mjs';
 import { setupProtectShare } from './protect-share.mjs';
-import { byId, click, element, fail, field, status, submit } from './ui.mjs';
-import { accountRequest, accountSession } from './session.mjs';
-import { VAULT_CHANNEL, WORKSHOP_CHANNEL } from '../src/workshop-sync.js';
+import { byId, click, element, status } from './ui.mjs';
+import { accountSession } from './session.mjs';
+import { WORKSHOP_CHANNEL } from '../src/workshop-sync.js';
 
-const sessionKey = 'hexfield.pilot.session';
 const noticeTypes = ['link', 'sync'];
 
-async function boot() {
-  const token = /^#share=([\w-]{43})$/.exec(location.hash)?.[1];
+let workspace;
+let redeemToken;
+let activationVersion = 0;
+
+click('redeem-button', async () => {
+  const token = redeemToken;
+  if (!token) return;
+  const { download } = await import('./ui.mjs');
+  const payload = await api('redeem', null, { method: 'POST', body: token, binary: true });
+  if (redeemToken !== token || location.hash !== '#share=' + token) return;
+  download(payload, 'hexfield.aesx');
+  status('Ciphertext downloaded.');
+});
+
+export async function activateConnected() {
+  const currentActivation = ++activationVersion;
+  const url = new URL(location.href);
+  const token = /^#share=([\w-]{43})$/.exec(url.hash)?.[1];
+  byId('redeem').hidden = !token;
   if (token) {
-    byId('redeem').hidden = false;
-    status('Redeeming the link consumes one authorized request.');
-    click('redeem-button', async () => {
-      const { download } = await import('./ui.mjs');
-      const payload = await api('redeem', null, { method: 'POST', body: token, binary: true });
-      download(payload, 'hexfield.aesx');
-      status('Ciphertext downloaded.');
-    });
+    byId('signin').hidden = true;
+    byId('workspace').hidden = true;
+    if (redeemToken !== token) status('Redeeming the link consumes one authorized request.');
+    redeemToken = token;
     return;
   }
+  if (redeemToken) status('');
+  redeemToken = undefined;
+  if (byId('workspace').hidden && byId('signin').hidden) status('Loading…');
+  workspace ??= boot().catch(error => {
+    workspace = undefined;
+    throw error;
+  });
+  const [render, session] = await Promise.all([workspace, api('session')]);
+  if (activationVersion === currentActivation && location.href === url.href) render(url, session);
+}
+
+async function boot() {
   const policy = await api('policy');
   // Confirm that the configured workspace loaded. Sharing still requires its
   // own authenticated handoff; connecting does not require enabling data sync.
@@ -30,8 +54,6 @@ async function boot() {
       kind: 'preferences', action: 'read' }, new URL(policy.workshopOrigin, location.origin).origin);
   }
   let client;
-  let releaseLock;
-  let session;
   const getClient = () => client;
   const initialPreferences = () => ({ notifications: false, notice: {}, sync: {} });
   let preferences = initialPreferences();
@@ -44,52 +66,44 @@ async function boot() {
     if (seen.size > 1000) seen.delete(seen.values().next().value);
     const list = byId('activity');
     list.prepend(element('li', text));
+    byId('activity-empty').hidden = true;
+    byId('clear-activity').hidden = false;
     if (list.children.length > 25) list.lastChild.remove();
   }
 
   const storage = setupStorage(getClient, policy, getPreferences, notice);
-  const embedded = byId('workshop-inline').querySelector('iframe');
-  let vaultCopyPending = false;
-  window.addEventListener('message', async event => {
-    if (event.source !== embedded.contentWindow || event.origin !== location.origin ||
-        event.data?.channel !== VAULT_CHANNEL || event.ports.length !== 1) return;
-    const [port] = event.ports;
-    if (vaultCopyPending) {
-      port.postMessage('Wait for the current Vault upload.');
-      port.close();
-      return;
-    }
-    vaultCopyPending = true;
-    try {
-      if (!(event.data.blob instanceof Blob)) fail('Choose a supported AESX package.');
-      await storage.copySelectedPackage(event.data.blob);
-      port.postMessage('Encrypted package copied to Cloud Vault.');
-    } catch (error) {
-      port.postMessage(error.status === 413 ? 'The Cloud Vault storage quota was exceeded.' : error.message);
-    } finally { vaultCopyPending = false; port.close(); }
-  });
   const workshop = setupWorkshopSync(getClient, getPreferences, notice, policy);
-  const account = setupAccount(getClient, storage, policy, async user => {
+  const account = setupAccount(getClient, storage, async user => {
     try { localStorage.removeItem('hexfield.pilot.preferences.' + user); } catch { /* Browser storage can be unavailable. */ }
-    await disconnect(false);
-    status('Account deactivated. Hosted Vault records and share links were removed.');
+    disconnect();
+    status('Account deleted.');
   });
   const protectShare = setupProtectShare(getClient, storage, showPage, new URL(policy.workshopOrigin, location.origin).origin);
 
   function showPage(id, focus = false) {
-    for (const control of byId('workspace').querySelectorAll('nav [data-page]')) {
-      control.setAttribute('aria-pressed', String(control.dataset.page === id));
-      byId(control.dataset.page).hidden = control.dataset.page !== id;
+    for (const control of byId('workspace').querySelectorAll('nav [data-panel]')) {
+      control.setAttribute('aria-pressed', String(control.dataset.panel === id));
+      byId(control.dataset.panel).hidden = control.dataset.panel !== id;
     }
     if (focus) byId(id + '-heading').focus();
-    if (id === 'vault') void storage.refreshVault().catch(() => status('Cloud Vault unavailable.'));
-    if (id === 'shares') void storage.refreshLinks().catch(() => status('Secure Links unavailable.'));
+    if (id === 'cloud-vault') {
+      storage.updateVaultForm();
+      void storage.refreshVault();
+    }
+    if (id === 'files') void storage.refreshFiles();
+    if (id === 'shares') void storage.refreshLinks();
     if (id === 'account') void account.refresh().catch(() => status('Device information unavailable.'));
   }
 
-  for (const control of byId('workspace').querySelectorAll('nav [data-page]')) {
-    control.addEventListener('click', () => showPage(control.dataset.page, true));
+  for (const control of byId('workspace').querySelectorAll('nav [data-panel]')) {
+    control.addEventListener('click', () => showPage(control.dataset.panel, true));
   }
+  click('vault-upload-settings', () => {
+    const category = byId('vault-upload').elements.namedItem('kind').value;
+    showPage('account');
+    byId('account-preferences').open = true;
+    byId('account-preferences').querySelector(`[data-sync="${category}"]`).focus();
+  });
 
   function loadPreferences(id) {
     preferences = initialPreferences();
@@ -121,183 +135,79 @@ async function boot() {
       if (checkbox.dataset.sync) workshop.refresh();
     });
   }
-  click('clear-activity', () => byId('activity').replaceChildren());
-
-  function acquireTab() {
-    if (!navigator.locks) fail('Web Locks are required for the connected workspace.');
-    return new Promise((resolve, reject) => {
-      void navigator.locks.request('hexfield.pilot.crypto', { ifAvailable: true }, lock => {
-        if (!lock) {
-          reject(new Error('The pilot is already open in this browser profile. Use a separate browser profile for a second device.'));
-          return;
-        }
-        return new Promise(release => {
-          releaseLock = release;
-          resolve();
-        });
-      }).catch(reject);
-    });
+  function clearActivity() {
+    byId('activity').replaceChildren();
+    byId('activity-empty').hidden = false;
+    byId('clear-activity').hidden = true;
   }
+  click('clear-activity', clearActivity);
 
-  async function connect(result) {
-    if (typeof result.user_id !== 'string' || !result.user_id.endsWith(':' + policy.matrixName) ||
-        !/^[\w-]{1,128}$/.test(result.device_id) || typeof result.access_token !== 'string') fail('Invalid local Matrix session.');
-    session = result;
-    const next = accountSession(result);
-    const identity = await next.whoami();
-    if (identity.user_id !== result.user_id || identity.device_id !== result.device_id) fail('Invalid local account session.');
-    client = next;
-    byId('connection').textContent = 'Matrix connected';
-    try { sessionStorage.setItem(sessionKey, JSON.stringify(result)); } catch { /* Session can remain in memory. */ }
-    loadPreferences(result.user_id);
+  function connect(session) {
+    client = accountSession(session);
+    byId('connection').textContent = '@' + session.login;
+    loadPreferences(session.accountId);
     byId('signin').hidden = true;
     byId('workspace').hidden = false;
-    showPage('vault');
-    byId('workshop-sync-panel').open = location.hash === '#workshop' && Boolean(window.opener);
-    protectShare.show();
-    status('Signed in to the connected workspace.');
+    showPage('files');
+    status('');
   }
 
-  window.addEventListener('hexfield-session-expired', event => {
-    if (client && event.detail === client.getAccessToken()) {
-      void disconnect(false).then(() => status('This session expired or was revoked.'));
-    }
-  });
-
-  async function disconnect(remote) {
-    const previous = client;
-    if (!previous) return;
-    workshop.stop();
-    if (remote) {
-      try { await previous.logout(); }
-      catch (error) { if (error.data?.errcode !== 'M_UNKNOWN_TOKEN') throw error; }
-      if (client !== previous) return;
-    }
+  function disconnect() {
+    activationVersion += 1;
     client = undefined;
+    workshop.stop();
     byId('workspace').hidden = true;
     byId('signin').hidden = false;
     byId('connection').textContent = '';
-    sessionStorage.removeItem(sessionKey);
     account.clear();
     protectShare.clear();
     storage.clear();
-    byId('activity').replaceChildren();
+    clearActivity();
     seen.clear();
-    session = undefined;
-    releaseLock?.();
-    releaseLock = undefined;
-    status('Signed out of this Matrix session.');
   }
 
-  const params = new URL(location.href).searchParams;
-  let ssoToken;
-  if (params.has('loginToken')) {
-    const state = params.get('sso');
-    const expected = sessionStorage.getItem('hexfield.pilot.sso');
-    sessionStorage.removeItem('hexfield.pilot.sso');
-    if (state && expected?.startsWith(state + ':')) ssoToken = params.get('loginToken');
-    const workshopHash = ssoToken && expected.endsWith(':workshop') ? '#workshop' : '';
-    history.replaceState(null, '', '/' + workshopHash);
-  }
-  if (policy.passkeyProvider) {
-    const initiate = byId('passkey-link');
-    initiate.addEventListener('click', event => {
-      event.preventDefault();
-      const state = crypto.randomUUID().replaceAll('-', '');
-      sessionStorage.setItem('hexfield.pilot.sso', state + ':' + (location.hash === '#workshop' ? 'workshop' : ''));
-      const query = new URLSearchParams({ redirectUrl: location.origin + '/?sso=' + state });
-      location.assign('/_matrix/client/v3/login/sso/redirect/oidc-hexfield?' + query);
-    });
-    byId('passkey-signin').hidden = false;
-  }
-  submit('login', async form => {
-    await acquireTab();
-    const password = field(form, 'password').value;
-    field(form, 'password').value = '';
-    const username = field(form, 'username').value.trim();
-    const device = field(form, 'device').value.trim();
-    try {
-      const result = await accountRequest('/login', { method: 'POST', payload: {
-        type: 'm.login.password',
-        identifier: { type: 'm.id.user', user: username },
-        password,
-        initial_device_display_name: device,
-      } });
-      await connect(result);
-    } catch (error) {
-      if (session) {
-        await accountSession(session).logout().catch(() => {});
-        session = undefined;
-      }
-      releaseLock?.();
-      releaseLock = undefined;
-      if (error.httpStatus === 403) fail('Sign-in denied. Check the local credentials or device limit.');
-      if (error.httpStatus === 502) fail('The local Matrix homeserver is unavailable.');
-      throw error;
+  window.addEventListener('hexfield-session-expired', event => {
+    if (client && event.detail === client.getSessionId()) {
+      disconnect();
+      status('Your session ended. Sign in again.');
     }
   });
-  if (['invite', 'public'].includes(policy.registrationMode)) {
-    const panel = byId('registration');
-    const form = byId('register');
-    const invitation = field(form, 'invitation');
-    invitation.required = policy.registrationMode === 'invite';
-    invitation.disabled = !invitation.required;
-    invitation.closest('label').hidden = invitation.disabled;
-    const confirmation = field(form, 'confirmation');
-    confirmation.addEventListener('input', () => confirmation.removeAttribute('aria-invalid'));
-    panel.hidden = false;
-    submit('register', async form => {
-      const username = field(form, 'username').value.trim();
-      const password = field(form, 'password').value;
-      if (password !== confirmation.value) {
-        confirmation.setAttribute('aria-invalid', 'true');
-        confirmation.focus();
-        fail('The passwords must match.');
-      }
-      const code = invitation.disabled ? undefined : invitation.value.trim();
-      field(form, 'password').value = '';
-      field(form, 'confirmation').value = '';
-      await api('register', null, { method: 'POST', body: { username, password, invitation: code }, json: true });
-      form.reset();
-      panel.open = false;
-      const login = byId('login');
-      field(login, 'username').value = username;
-      field(login, 'password').focus();
-      status('Account created. Sign in to enroll this browser, then manage your sessions in Account.');
-    });
-  }
-  click('logout', () => disconnect(true));
-  if (policy.oidcLogout) {
-    byId('logout-provider').hidden = false;
-    click('logout-provider', async () => {
-      await disconnect(true);
-      location.assign(policy.oidcLogout);
-    });
-  }
-  byId('signin').hidden = false;
-  status('');
-  let previous;
-  try { previous = JSON.parse(sessionStorage.getItem(sessionKey)); } catch { /* Invalid or unavailable session storage. */ }
-  if (ssoToken && policy.passkeyProvider) {
-    try {
-      await acquireTab();
-      await connect(await accountRequest('/login', { method: 'POST', payload: { type: 'm.login.token', token: ssoToken, initial_device_display_name: 'HEXFIELD browser' } }));
-    } catch {
-      releaseLock?.();
-      releaseLock = undefined;
-      status('Passkey sign-in could not finish. Start sign-in again.');
-    }
-  } else if (previous) {
-    try {
-      await acquireTab();
-      await connect(previous);
-    } catch (error) {
-      sessionStorage.removeItem(sessionKey);
-      releaseLock?.();
-      releaseLock = undefined;
-      status(error.message ?? 'The previous session could not be restored.');
-    }
-  }
-}
+  click('logout', async () => {
+    await client.logout();
+    disconnect();
+    status('Signed out.');
+  });
+  return (url, session) => {
+    const intent = url.hash === '#workshop-sync-panel' ? 'workshop' : url.hash.slice(1);
+    const signIn = byId('github-signin');
+    signIn.href = '/auth/github' + (['workshop', 'protect-link'].includes(intent) ? '?from=' + intent : '');
+    signIn.hidden = !policy.githubSignIn;
+    byId('share-signin-hint').hidden = !policy.githubSignIn || intent !== 'protect-link';
+    byId('github-unavailable').hidden = policy.githubSignIn;
 
-boot().catch(() => status('The connected pilot could not load. Check the local server and browser support.'));
+    if (session) {
+      if (client?.getSessionId() !== session.id) {
+        if (client) disconnect();
+        connect(session);
+      }
+      byId('signin').hidden = true;
+      byId('workspace').hidden = false;
+      if (intent === 'workshop') {
+        showPage('cloud-vault');
+        byId('workshop-sync-panel').open = true;
+      }
+      protectShare.show();
+    } else {
+      if (client) disconnect();
+      byId('signin').hidden = false;
+    }
+    if (byId('connected-status').textContent === 'Loading…') status('');
+
+    const login = url.searchParams.get('login');
+    if (login) {
+      history.replaceState(history.state, '', url.pathname + url.hash);
+      status(login === 'limit' ? 'Session limit reached. Sign out of another session and try again.' :
+        login === 'cancelled' ? 'Sign-in cancelled.' : 'GitHub sign-in failed. Try again.');
+    }
+  };
+}

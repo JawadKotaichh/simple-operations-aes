@@ -4,12 +4,10 @@
 
 - `npm run verify` and `npm run test:browser` for Workshop unit, lint, types, build, accessibility, viewport and offline tests.
 - `node scripts/p1-zoom-audit.mjs` for actual browser zoom. Build with `HEXFIELD_BASE_PATH=/simple-operations-aes/` and run `node scripts/pages-browser.mjs` for subpath navigation and offline reload.
-- `npm --prefix pilot run build` and `npm --prefix pilot test` for Connected build and gateway authorization, media, registration, cookies and push checks.
-- `npm run test:connected-ui` after the Connected build for sign-in validation, account disclosures, responsive panels and accessibility. Authenticated layouts use fixture visibility; real account behavior remains in the `p2-*` suites.
-- `node scripts/p2-registration.mjs`, `node scripts/p2-browser.mjs`, `node scripts/p2-workshop.mjs` and `node scripts/p2-load.mjs` against a local Synapse stack and disposable accounts. See [Connected setup](pilot/README.md) for browser and credential settings.
-- `bash scripts/deploy/test-gateway-restore.sh` on Linux with native PostgreSQL and age for cross-pool concurrency, SQLite import and encrypted restore. See [deployment verification](docs/PRODUCTION_DEPLOYMENT.md) for Caddy and systemd checks.
-- `bash scripts/deploy/test-postgres-stack.sh` for the native browser and full local restore suite. It needs the native Synapse virtual environment.
-- `npm audit --audit-level=high` and `npm --prefix pilot audit --audit-level=high` for the npm dependency trees.
+- `npm --prefix pilot test` for GitHub OAuth, sessions, Vault, links, File Storage and SQLite concurrency checks.
+- `npm run test:connected-ui` for same-origin navigation, sign-in, Secure Links, responsive layouts, accessibility, and the encrypted file round trip. The browser runs the actual application with simulated GitHub responses.
+- Verify a real GitHub OAuth callback on the intended HTTPS origin before demonstrating the hosted Connected features. The Project 6 Lab walkthrough runs without signing in. [Evaluator guide](docs/academic/evaluator-guide.md) · [Deployment verification](docs/PRODUCTION_DEPLOYMENT.md)
+- `npm audit --audit-level=high` for the npm dependency tree.
 
 The [mobile](docs/MOBILE_ACCEPTANCE.md), [accessibility](docs/ACCESSIBILITY_ACCEPTANCE.md) and [novice usability](docs/NOVICE_USABILITY_TESTING.md) protocols describe manual evidence to collect.
 

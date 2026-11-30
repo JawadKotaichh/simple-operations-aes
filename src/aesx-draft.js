@@ -85,7 +85,7 @@ function decodeInto(target, value) {
 }
 
 /** @param {unknown} name */
-function safeName(name) {
+export function isSafeEntryName(name) {
   return typeof name === 'string' && name.length > 0 && name.length <= 180
     && !/[<>:"/\\|?*\x00-\x1f\x7f]/u.test(name) && !/[. ]$/u.test(name)
     && !/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/iu.test(name);
@@ -162,7 +162,7 @@ export async function buildPackage(entries, access, { signal, onProgress } = {})
   let total = 0;
   const names = new Set();
   const metadata = entries.map(({ name, type, bytes, mime }) => {
-    if (!safeName(name) || !['text', 'file'].includes(type) || !(bytes instanceof Uint8Array || bytes instanceof Blob)) {
+    if (!isSafeEntryName(name) || !['text', 'file'].includes(type) || !(bytes instanceof Uint8Array || bytes instanceof Blob)) {
       throw new Error('Invalid entry name or type.');
     }
     const normalizedName = name.normalize('NFC').toLowerCase();
@@ -337,7 +337,7 @@ export async function openPackage(serialized, secret, signal) {
     /** @type {{name:string,type:'file'|'text',length:number,mime?:unknown}[]} */
     const parsedEntries = manifest.entries;
     const metadata = parsedEntries.map(({ name, type, length: size, mime }) => {
-      if (!safeName(name) || !['text', 'file'].includes(type) ||
+      if (!isSafeEntryName(name) || !['text', 'file'].includes(type) ||
           !Number.isSafeInteger(size) || size < 0 || size > MAX_FILE || size > payload.length - offset) {
         throw new Error('Invalid package entry.');
       }

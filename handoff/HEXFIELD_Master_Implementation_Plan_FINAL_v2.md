@@ -1,5 +1,7 @@
 # HEXFIELD — Full Product Requirements, Architecture & Phased Implementation Master Plan
 
+> Historical design handoff. For current setup, features and grading steps, see the [README](../README.md) and [Project 6 evaluator guide](../docs/academic/evaluator-guide.md).
+
 **Version:** 2.0 — final Project 6 requirements-aligned Codex master plan  
 **Prepared:** 23 November 2026  
 **Status:** **Product vision confirmed; academic specification locked to the instructor’s quoted Project 6 brief; engineering assumptions documented; P2 security and deployment choices remain gated.** Codex may implement sequentially, with phase-by-phase independent verification.  
@@ -370,7 +372,7 @@ The old eight-screen design and the newer HEXFIELD design are **two presentation
 | Local records | IndexedDB + typed repository (Dexie optional) | Offline-safe binary ciphertext and progress | No plaintext/key persistence by default |
 | Workers | Web Worker for potentially heavy educational traces/KDF work | Keep UI responsive | Workers are not a security boundary |
 | Backend (P2) | Node.js TypeScript + Fastify (or similarly audited framework) | Schematized REST APIs and real-time subscriptions | Server handles ciphertext/metadata only |
-| Database (P2) | PostgreSQL with migrations | Account sessions, links and Vault versions | No plaintext secrets |
+| Database (P2) | Shared SQLite with migrations | Account sessions, links and Vault versions | Encrypted Vault payloads and hashed link tokens |
 | Blob storage (P2) | Private object store with short-lived access authorization | Vault ciphertext | Server must never be granted decryption keys |
 | Real-time delivery (P2) | Authenticated WebSocket or SSE + REST fallback | Message delivery updates and presence | No plaintext traffic |
 | Identity (P2) | Established WebAuthn/passkeys/OIDC capable auth solution | Avoid designing a custom password-auth engine | Account auth ≠ cryptographic device verification |
@@ -525,7 +527,7 @@ Practical Crypto Client (WebCrypto AES-128-GCM, key access rules)
      ├── Authenticated .aesx → Local safe restore
      └── P2 authorized wrapped key + ciphertext → Ciphertext-only backend
                                                         │
-                              Postgres metadata / private object storage
+                              Shared SQLite (metadata and ciphertext)
                                                         │
                                             Authorized recipient device
                                                         │
@@ -1106,7 +1108,7 @@ If using IndexedDB, version schemas and test migrations. Do not persist browser 
 - Public HTTPS web app (same P0/P1 user experiences remain usable without login).
 - Auth/account service with passkeys where supported, explicit fallback and recovery.
 - Private object storage for encrypted packages. Access through authorized, short-lived scoped uploads/downloads.
-- PostgreSQL schema migrations, backups of encrypted records/metadata, and operational monitoring.
+- SQLite schema migrations, backups of encrypted records and metadata, and operational monitoring.
 - Real-time transport for ciphertext message delivery notifications and membership/key-change events; reconnect/retry semantics.
 - Clearly documented security/abuse controls (rate limits, quotas, access-control checks, safe email flows, audit logging without content).
 
@@ -1989,7 +1991,7 @@ F0 — Baseline audit / architecture / design tokens
 | **P1.7** | Local Vault & offline | Opt-in IndexedDB, local history, service worker, conflict-free local UX | Offline, storage, privacy and accessibility tests |
 | **P2.1** | Connected security contracts | Threat model, recovery and data retention decisions | Signed review; no guess-based cryptography |
 | **P2.2** | Account & devices | Passkeys, sessions, device trust and key directory | Multi-device negative and recovery tests |
-| **P2.3** | Ciphertext platform | API, PostgreSQL, private blob storage, ACL/quotas | AuthZ, IDOR, rate-limit and storage tests |
+| **P2.3** | Ciphertext platform | API, shared SQLite, quotas and access controls | Authorization, rate-limit and storage tests |
 | **P2.6** | Hosted shares | Link generation, expiry, revoke, caps, events | Authorization and expiry/revoke tests |
 | **P2.7** | Cloud Vault and recovery | Opt-in protected sync, conflict resolution, backup | Never-sync-without-consent and conflict tests |
 | **P2.8** | Notifications & hardening | Account privacy, alerts, telemetry, CSP/operations | Review, browser E2E and deployment report |

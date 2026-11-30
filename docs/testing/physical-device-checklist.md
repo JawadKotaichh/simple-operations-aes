@@ -10,7 +10,7 @@ Status: **pending external validation**. Desktop emulation is not physical-devic
 
 ## Responsive, keyboard and offline
 
-1. At portrait and landscape sizes, open Showcase, Lab, Academy, Playground, Protect, Receive, Key Center and Vault. Check readable controls, usable matrix, zoom/reflow and no unintended page overflow.
+1. In portrait and landscape, open Lab, Academy, Playground, Encrypt & Open, Keys and Saved files. Check the readability of the controls, matrix navigation, zoom, reflow and page overflow.
 2. Using touch and any available keyboard, navigate controls and confirm focus, labels, error messages and reduced-motion settings. Participants can use their usual assistive technology. Record the setup and specific failures. Spoken output is optional.
 3. While online, load each local route and establish offline readiness. Disconnect network, reload and repeat an AES trace, an Academy task, comparison and sample package round-trip. Reconnect and check behavior. Record cache eviction or first-load failures separately.
 

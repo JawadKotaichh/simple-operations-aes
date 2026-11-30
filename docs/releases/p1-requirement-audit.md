@@ -1,5 +1,7 @@
 # P1 requirement audit
 
+> Historical release record. For the current build, see the [evaluator guide](../academic/evaluator-guide.md) and [release acceptance](../RELEASE_ACCEPTANCE.md).
+
 Source: `handoff/HEXFIELD_Master_Implementation_Plan_FINAL_v2.md`, sections 3–5, 8.1–8.12, 10–11, 13–14 and 22.3. This is the local release inventory. Individual test evidence is in `PROGRESS.md` and `TEST_RESULTS.md`.
 
 | Master-plan area | Local implementation | Remaining acceptance |

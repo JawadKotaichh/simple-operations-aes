@@ -1,8 +1,9 @@
-export const PILOT_ORIGIN = 'http://127.0.0.1:4174';
-export const WORKSHOP_ORIGIN = 'http://127.0.0.1:4173';
+import { navigateTo } from './navigation.js';
+
+export const PILOT_ORIGIN = globalThis.location?.origin ?? '';
+export const WORKSHOP_ORIGIN = globalThis.location?.origin ?? '';
 export const WORKSHOP_CHANNEL = 'hexfield-workshop-v1';
 export const PACKAGE_CHANNEL = 'hexfield-package-v1';
-export const VAULT_CHANNEL = 'hexfield-vault-copy-v1';
 export const WORKSHOP_CATEGORIES = ['progress', 'experiment', 'preferences'];
 export const WORKSHOP_KEYS = { progress: 'hexfield-learning-v1', experiment: 'hexfield-public-recipes-v1', preferences: 'hexfield-appearance' };
 const noncePattern = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
@@ -35,29 +36,42 @@ export function workshopValue(kind, value) {
   throw new Error('Invalid workshop snapshot.');
 }
 
-export function setupWorkshopBridge(control, connections) {
+export function setupWorkshopBridge(control, connections, { connectedOrigin = PILOT_ORIGIN, workshopOrigin = WORKSHOP_ORIGIN } = {}) {
   let pilot;
+  for (const link of document.querySelectorAll('[data-connected-nav]')) {
+    if (!connectedOrigin) continue;
+    link.href = connectedOrigin + '/connected';
+    link.hidden = false;
+  }
   control.addEventListener('click', () => {
     const hint = document.getElementById('workshop-sync-status');
-    if (!PILOT_ORIGIN) {
+    if (!connectedOrigin) {
       hint.textContent = 'A connected workspace has not been configured for this site.';
       return;
     }
-    if (location.origin !== WORKSHOP_ORIGIN) {
-      hint.textContent = 'Use the workshop at ' + WORKSHOP_ORIGIN + ' to connect.';
+    if (location.origin !== workshopOrigin) {
+      hint.textContent = 'Use the workshop at ' + workshopOrigin + ' to connect.';
       return;
     }
-    pilot = window.open(PILOT_ORIGIN + '/#workshop', '_blank');
+    if (connectedOrigin === location.origin) {
+      navigateTo('workshop-sync-panel', document.getElementById('connected'));
+      return;
+    }
+    pilot = window.open(connectedOrigin + '/connected#workshop', '_blank');
     window.dispatchEvent(new CustomEvent('hexfield:connection', { detail: false }));
     hint.textContent = pilot ? 'Switch to the connected workspace and unlock Workshop sync.' : 'Allow the connected workspace to open in a new tab.';
   });
+  window.addEventListener('hexfield:workshop-updated', event => {
+    const { kind, value } = event.detail;
+    if (Object.hasOwn(connections, kind)) connections[kind].apply(workshopValue(kind, value));
+  });
   window.addEventListener('message', event => {
-    if (!pilot || event.source !== pilot || event.origin !== PILOT_ORIGIN) return;
+    if (!pilot || event.source !== pilot || event.origin !== connectedOrigin) return;
     const { channel, nonce, kind, action, value, expected } = event.data ?? {};
     if (channel !== WORKSHOP_CHANNEL || typeof kind !== 'string' || !Object.hasOwn(connections, kind) ||
         typeof nonce !== 'string' || !noncePattern.test(nonce)) return;
     const connection = connections[kind];
-    const reply = data => event.source.postMessage({ channel, nonce, ...data }, PILOT_ORIGIN);
+    const reply = data => event.source.postMessage({ channel, nonce, ...data }, connectedOrigin);
     try {
       const stored = localStorage.getItem(connection.key);
       const current = workshopValue(kind, kind === 'preferences' ? stored : JSON.parse(stored));

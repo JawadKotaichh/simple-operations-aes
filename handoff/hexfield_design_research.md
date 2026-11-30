@@ -1,5 +1,7 @@
 # HEXFIELD — Interactive Cryptography UI Exploration
 
+> Historical design handoff. For current setup, features and grading steps, see the [README](../README.md) and [Project 6 evaluator guide](../docs/academic/evaluator-guide.md).
+
 **Date:** 23 November 2026  
 **Status:** Design concept for discussion, not approved product branding or an audited application.  
 **Deliverable:** `hexfield_interactive_concept.html` — a self-contained interactive prototype.  

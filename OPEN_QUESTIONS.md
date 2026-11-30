@@ -1,8 +1,7 @@
 # Outstanding release decisions
 
-- Choose a native Linux VPS, the gateway DNS name and a durable Matrix server name. Approve the Connected production launch and any DNS changes separately.
-- Provision a WebAuthn-capable OIDC provider if needed and validate its account recovery. Confirm off-host encrypted backup custody.
-- Confirm production load, retention and recovery objectives. Run the host-specific capacity and restore drills with the proposed database and media storage.
-- Complete Android, iOS, low-memory, screen-reader and novice acceptance. Commission independent AESX interoperability and security review before freezing AESX limits or signing off Connected.
+- Choose the hosted HTTPS origin for Connected and register its GitHub OAuth App. Verify a live sign-in at the configured callback after the server is deployed.
+- Decide how much storage to allocate for the course deployment and document the expected retention window.
+- Complete Android, iOS, constrained-device, manual accessibility and novice checks. Obtain independent AESX interoperability and security evidence before fixing the supported AESX limits.
 
-See [release acceptance](docs/RELEASE_ACCEPTANCE.md) for evidence and checklists.
+See [release acceptance](docs/RELEASE_ACCEPTANCE.md) and the [deployment guide](docs/PRODUCTION_DEPLOYMENT.md).

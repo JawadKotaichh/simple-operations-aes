@@ -1,5 +1,7 @@
 # AES Studio — Product Design Blueprint V1
 
+> Historical design handoff. For current setup, features and grading steps, see the [README](../README.md) and [Project 6 evaluator guide](../docs/academic/evaluator-guide.md).
+
 **Version:** 1.0 — consolidated design baseline  
 **Date:** 21 November 2026  
 **Status:** V1 design baseline prepared for user review; **not an implementation authorization or a security certification**  

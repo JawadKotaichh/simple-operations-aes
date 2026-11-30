@@ -34,6 +34,7 @@ export function setupWorkshopSync(getClient, preferences, notice, policy) {
         if (JSON.stringify(current) !== expected) throw changedLocally();
         if (value === null) localStorage.removeItem(key);
         else localStorage.setItem(key, kind === 'preferences' ? value : JSON.stringify(value));
+        window.dispatchEvent(new CustomEvent('hexfield:workshop-updated', { detail: { kind, value } }));
       }
       return current;
     }
@@ -76,7 +77,7 @@ export function setupWorkshopSync(getClient, preferences, notice, policy) {
     const abort = () => controller.abort(context.signal.reason);
     const deadline = setTimeout(() => controller.abort(), 15_000);
     context.signal.addEventListener('abort', abort, { once: true });
-    try { return await api(path, context.client.getAccessToken(), { ...options, signal: controller.signal }); }
+    try { return await api(path, context.client.getSessionId(), { ...options, signal: controller.signal }); }
     finally {
       context.signal.removeEventListener('abort', abort);
       clearTimeout(deadline);
@@ -224,9 +225,11 @@ export function setupWorkshopSync(getClient, preferences, notice, policy) {
   }
 
   submit('workshop-unlock', form => {
-    const external = location.hash === '#workshop';
-    if (external && (!window.opener || window.opener.closed)) fail('The Workshop tab is unavailable. Reopen it or use the embedded Workshop from the workspace home.');
-    if (!external && !policy.embeddedWorkshop) fail('Open the connected workspace from the offline workshop.');
+    let external = false;
+    if (location.hash === '#workshop' && window.opener && !window.opener.closed) {
+      try { external = window.opener.location.origin !== location.origin; }
+      catch { external = true; }
+    }
     if (!WORKSHOP_CATEGORIES.some(kind => preferences().sync[kind])) fail('Enable a Workshop category in Account.');
     const secret = field(form, 'secret').value;
     if (secret.length < 12) fail('Use a passphrase of at least 12 characters.');
@@ -235,18 +238,11 @@ export function setupWorkshopSync(getClient, preferences, notice, policy) {
     active = { client: getClient(), secret, external, opener: window.opener, controller, signal: controller.signal,
       states: Object.fromEntries(WORKSHOP_CATEGORIES.map(kind => [kind, {}])) };
     timer = setInterval(refresh, 5000);
-    byId('workshop-connection').textContent = external ?
-      'Sync is unlocked for the linked workshop tab.' : 'Sync is unlocked for this workspace. Open the workshop below to make changes.';
+    byId('workshop-connection').textContent = 'Workshop sync unlocked.';
     byId('workshop-lock').hidden = false;
     refresh();
   });
   click('workshop-lock', stop);
-  const embedded = byId('workshop-inline');
-  embedded.hidden = !policy.embeddedWorkshop;
-  embedded.addEventListener('toggle', () => {
-    const frame = embedded.querySelector('iframe');
-    if (embedded.open && !frame.hasAttribute('src')) frame.src = '/workshop/';
-  });
   window.addEventListener('online', refresh);
   return { stop, refresh };
 }

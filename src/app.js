@@ -1,7 +1,7 @@
 import { binaryExercise, generatedExercise } from './exercises.js';
 import { appBasePath, initializeNavigation, navigateTo, pageLink } from './navigation.js';
-import { setupWorkshopBridge, workshopValue } from './workshop-sync.js';
-import {parseAsciiBlock, parseBlock, serialize, stateMatrix, encryptBlock, decryptBlock, shiftRows, SBOX, MUL2, MUL3, hammingDistance} from './aes.js';
+import { PILOT_ORIGIN, setupWorkshopBridge, workshopValue } from './workshop-sync.js';
+import {parseAsciiBlock, parseBlock, serialize, stateMatrix, encryptBlock, decryptBlock, shiftRows, SBOX, INVERSE_SBOX, MUL2, MUL3, hammingDistance} from './aes.js';
 const $ = id => document.getElementById(id);
 const themeControl = $('theme-toggle');
 let theme = 'dark';
@@ -27,26 +27,41 @@ themeControl.addEventListener('click', () => {
   try { localStorage.setItem('hexfield-appearance', theme); } catch { /* session preference only */ }
 });
 let trace, selectedRound=0, selectedKey=0, guideStep=0, labTraceRevision=0;
-const guide = [
+const encryptionGuide = [
  'Start with the standard message and key, then select Run AES. Each input is exactly 16 bytes.',
  'Round 0 adds the original key to the message with XOR. Select the other rounds to inspect their results.',
  'Select K0 through K10 to inspect the expanded key for each round. Expand the words section to see all 44 words.',
  'Select round 10. Its final ciphertext is shown above, and MixColumns is omitted in this final round.',
- 'Try another message and key in Free testing. The matrices and ciphertext are calculated from your inputs.'
+ 'Try another message and key in Explore.'
+];
+const decryptionGuide = [
+  'Enter a ciphertext block and the original key, then select Run AES.',
+  'Round 10 starts by XORing the ciphertext with K10.',
+  'The same expanded keys are used in reverse order, from K10 to K0.',
+  'Round 0 applies K0 to recover the plaintext shown above.',
+  'Use Watch to play the full trace or step through each inverse operation.'
 ];
 const REFERENCE_MESSAGE = '00112233445566778899AABBCCDDEEFF';
 const REFERENCE_KEY = '000102030405060708090A0B0C0D0E0F';
+const REFERENCE_CIPHERTEXT = '69C4E0D86A7B0430D8CDB78070B4C55A';
 const STAGE_LABELS = {
   input: 'Round input',
   subBytes: 'SubBytes',
   shiftRows: 'ShiftRows',
   mixColumns: 'MixColumns',
   addRoundKey: 'AddRoundKey',
+  invSubBytes: 'InvSubBytes',
+  invShiftRows: 'InvShiftRows',
+  invMixColumns: 'InvMixColumns',
 };
+const INVERSE_STAGES = { AddRoundKey: 'addRoundKey', InvSubBytes: 'invSubBytes', InvShiftRows: 'invShiftRows', InvMixColumns: 'invMixColumns' };
+const ROUND_NUMBERS = Array.from({ length: 11 }, (_, round) => round);
 let selectedStage = 'addRoundKey';
 let selectedByte = 0;
 let selectedWord = 0;
-let messageBytes;
+let labInputBytes;
+let decrypting = false;
+let decryptOpened = false;
 let playbackTimer;
 let copyWordRun = 0;
 let keyPlaybackTimer;
@@ -78,6 +93,10 @@ function moveOperation(direction) {
   selectedStage = next.stage;
   render();
   return true;
+}
+
+function labRoundIndex() {
+  return trace.rounds.findIndex(({ round }) => round === selectedRound);
 }
 
 function playOperation() {
@@ -125,9 +144,19 @@ function matrix(element, bytes, label, inspect) {
    tr.append(td);
  });table.append(tr)}); element.replaceChildren(table);
 }
-function selectors(id, selected, prefix, action) {
- const el=$(id); el.replaceChildren();
- for(let i=0;i<11;i++){const b=document.createElement('button');b.type='button';b.textContent=prefix+i;b.setAttribute('aria-pressed',String(i===selected));b.addEventListener('click',()=>{action(i); el.querySelectorAll('button')[i].focus()});el.append(b)}
+function selectors(id, selected, prefix, action, rounds = ROUND_NUMBERS) {
+  const container = $(id);
+  container.replaceChildren(...rounds.map((round, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = prefix + round;
+    button.setAttribute('aria-pressed', String(round === selected));
+    button.addEventListener('click', () => {
+      action(round);
+      container.children[index].focus();
+    });
+    return button;
+  }));
 }
 const hexByte = value => value.toString(16).padStart(2, '0').toUpperCase();
 
@@ -135,7 +164,8 @@ function sourceBytes(stage, index) {
   const row = index % 4;
   const column = Math.floor(index / 4);
   if (stage === 'shiftRows') return [4 * ((column + row) % 4) + row];
-  if (stage === 'mixColumns') return [0, 1, 2, 3].map(r => 4 * column + r);
+  if (stage === 'invShiftRows') return [4 * ((column + 4 - row) % 4) + row];
+  if (stage === 'mixColumns' || stage === 'invMixColumns') return [0, 1, 2, 3].map(r => 4 * column + r);
   return stage === 'input' ? [] : [index];
 }
 
@@ -168,14 +198,17 @@ function animateStage(stage) {
   const duration = Number($('play-speed').value) * .65;
   const middleX = gate.left + gate.width / 2 - bounds.left;
   const middleY = gate.top + gate.height / 2 - bounds.top;
+  const shiftsRows = stage === 'shiftRows' || stage === 'invShiftRows';
+  const mixesColumns = stage === 'mixColumns' || stage === 'invMixColumns';
+  const substitutesBytes = stage === 'subBytes' || stage === 'invSubBytes';
   for (const target of $('round-matrix').querySelectorAll('td')) {
     const index = Number(target.dataset.byteIndex);
-    const sourceIndex = stage === 'shiftRows' ? sourceBytes(stage, index)[0] : index;
+    const sourceIndex = shiftsRows ? sourceBytes(stage, index)[0] : index;
     const from = sources.get(sourceIndex).getBoundingClientRect();
     const to = target.getBoundingClientRect();
     const row = index % 4;
     const column = Math.floor(index / 4);
-    const delay = stage === 'shiftRows' ? row * 60 : stage === 'mixColumns' ? column * 100 : index * 9;
+    const delay = shiftsRows ? row * 60 : mixesColumns ? column * 100 : index * 9;
     const x = from.left - bounds.left, y = from.top - bounds.top;
     const endX = to.left - bounds.left, endY = to.top - bounds.top;
     const tile = document.createElement('span');
@@ -184,13 +217,13 @@ function animateStage(stage) {
     tile.style.height = from.height + 'px';
     tile.textContent = sources.get(sourceIndex).textContent;
     $('byte-motion').append(tile);
-    const middle = stage === 'shiftRows'
+    const middle = shiftsRows
       ? `translate(${(x + endX) / 2}px, ${y - 20 - row * 6}px)`
       : `translate(${middleX - from.width / 2}px, ${middleY - from.height / 2}px) scale(.65)`;
     const animation = tile.animate([
       { transform: `translate(${x}px, ${y}px)`, opacity: 1 },
       { transform: middle, offset: .48, opacity: .95 },
-      { transform: middle + (stage === 'subBytes' ? ' rotateY(180deg)' : ''), offset: .56, opacity: .95 },
+      { transform: middle + (substitutesBytes ? ' rotateY(180deg)' : ''), offset: .56, opacity: .95 },
       { transform: `translate(${endX}px, ${endY}px)`, opacity: 1 },
     ], { duration, delay, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' });
     const swap = () => {
@@ -311,8 +344,17 @@ function renderKeyFlow() {
 }
 
 function roundStages() {
-  const input = selectedRound === 0 ? messageBytes : trace.rounds[selectedRound - 1].state;
-  return {input, ...trace.rounds[selectedRound].stages};
+  const index = labRoundIndex();
+  const input = index === 0 ? labInputBytes : trace.rounds[index - 1].state;
+  return { input, ...trace.rounds[index].stages };
+}
+
+function mixColumnProduct(value, factor) {
+  const doubled = MUL2[value];
+  const quadrupled = MUL2[doubled];
+  const octupled = MUL2[quadrupled];
+  return (factor & 1 ? value : 0) ^ (factor & 2 ? doubled : 0) ^
+    (factor & 4 ? quadrupled : 0) ^ (factor & 8 ? octupled : 0);
 }
 
 function inspectByte(stages, names) {
@@ -322,17 +364,19 @@ function inspectByte(stages, names) {
   const output = hexByte(stages[selectedStage][index]);
   const previous = stages[names[names.indexOf(selectedStage) - 1]];
   let explanation = `Input byte ${output}.`;
-  if (selectedStage === 'subBytes') {
-    explanation = `S-box[${hexByte(previous[index])}] = ${output}.`;
-  } else if (selectedStage === 'shiftRows') {
-    explanation = `Rotate row ${row} left by ${row}. Source column ${(column + row) % 4} supplies byte ${output}.`;
-  } else if (selectedStage === 'mixColumns') {
-    const coefficients = [2, 3, 1, 1];
+  const substitutes = selectedStage === 'subBytes' || selectedStage === 'invSubBytes';
+  if (substitutes) {
+    explanation = `${decrypting ? 'Inverse S-box' : 'S-box'}[${hexByte(previous[index])}] = ${output}.`;
+  } else if (selectedStage === 'shiftRows' || selectedStage === 'invShiftRows') {
+    const [source] = sourceBytes(selectedStage, index);
+    explanation = `Rotate row ${row} ${decrypting ? 'right' : 'left'} by ${row}. Source column ${Math.floor(source / 4)} supplies byte ${output}.`;
+  } else if (selectedStage === 'mixColumns' || selectedStage === 'invMixColumns') {
+    const coefficients = decrypting ? [14, 11, 13, 9] : [2, 3, 1, 1];
     const terms = Array.from({ length: 4 }, (_, sourceRow) => {
       const value = previous[4 * column + sourceRow];
       const factor = coefficients[(sourceRow - row + 4) % 4];
-      const product = factor === 2 ? MUL2[value] : factor === 3 ? MUL3[value] : value;
-      return `${factor} × ${hexByte(value)} = ${hexByte(product)}`;
+      const product = mixColumnProduct(value, factor);
+      return `${hexByte(factor)} × ${hexByte(value)} = ${hexByte(product)}`;
     });
     explanation = `Field products: ${terms.join(', ')}. XOR gives ${output}.`;
   } else if (selectedStage === 'addRoundKey') {
@@ -365,21 +409,21 @@ function inspectByte(stages, names) {
   } else {
     xorInspector.replaceChildren();
   }
-  if (selectedStage === 'subBytes') {
-    renderSbox(previous[index]);
-  }
+  if (substitutes) renderSbox(previous[index]);
   markSources(selectedStage, index);
   $('inspected-byte-value').textContent = output;
   $('byte-inspector').textContent = explanation;
   $('round-matrix').closest('.lab-instrument').querySelector('summary').textContent = `Byte [${row}, ${column}] · ${output}`;
 }
 
-let sboxCells;
+let sboxCells, inverseSboxShown;
 function renderSbox(index) {
-  if (!sboxCells) {
+  if (!sboxCells || inverseSboxShown !== decrypting) {
+    inverseSboxShown = decrypting;
+    const values = decrypting ? INVERSE_SBOX : SBOX;
     const table = document.createElement('table');
     const caption = table.createCaption();
-    caption.textContent = 'S-box values by high and low hexadecimal digit';
+    caption.textContent = `${decrypting ? 'Inverse S-box' : 'S-box'} values by high and low hexadecimal digit`;
     const header = table.createTHead().insertRow();
     for (let i = -1; i < 16; i++) {
       const cell = document.createElement('th');
@@ -396,11 +440,11 @@ function renderSbox(index) {
       tr.append(label);
       return Array.from({ length: 16 }, (_, col) => {
         const cell = tr.insertCell();
-        cell.textContent = hexByte(SBOX[row * 16 + col]);
+        cell.textContent = hexByte(values[row * 16 + col]);
         return cell;
       });
     }).flat();
-    $('sbox-grid').append(table);
+    $('sbox-grid').replaceChildren(table);
   }
   sboxCells.forEach((cell, offset) => {
     cell.classList.toggle('changed-byte', offset === index);
@@ -487,7 +531,7 @@ $('copy-word').addEventListener('click', async () => {
   const run = ++copyWordRun;
   try {
     if (serialize(readLabBlock('key')) !== serialize(trace.keys[0]) ||
-        serialize(readLabBlock('message')) !== serialize(messageBytes)) throw new Error('stale');
+        serialize(readLabBlock(decrypting ? 'decrypt-ciphertext' : 'message')) !== serialize(labInputBytes)) throw new Error('stale');
   } catch {
     $('copy-word-status').textContent = 'Run AES first.';
     return;
@@ -514,16 +558,18 @@ function renderStage() {
   stageControl.replaceChildren(...names.map(name => new Option(STAGE_LABELS[name], name)));
   stageControl.value = selectedStage;
   const bytes = stages[selectedStage];
-  const label = selectedStage === 'addRoundKey' ? 'Result' : STAGE_LABELS[selectedStage];
+  const label = STAGE_LABELS[selectedStage];
   $('round-label').textContent = `Round ${selectedRound}`;
   matrix($('round-matrix'), bytes, `Round ${selectedRound} ${label}`, () => inspectByte(stages, names));
   $('round-hex').textContent = serialize(bytes);
   const before = stages[names[names.indexOf(selectedStage) - 1]];
   matrix($('operation-input'), before ?? bytes, 'Input to ' + label);
   $('operation-name').textContent = STAGE_LABELS[selectedStage];
-  $('operation-symbol').textContent = { input: '→', subBytes: 'S', shiftRows: '⇆', mixColumns: '×', addRoundKey: '⊕' }[selectedStage];
-  clearMotion();
-  $('sbox-reference').hidden = selectedStage !== 'subBytes';
+  $('operation-symbol').textContent = {
+    input: '→', subBytes: 'S', shiftRows: '⇆', mixColumns: '×', addRoundKey: '⊕',
+    invSubBytes: 'S⁻¹', invShiftRows: '⇄', invMixColumns: '×',
+  }[selectedStage];
+  $('sbox-reference').hidden = selectedStage !== 'subBytes' && selectedStage !== 'invSubBytes';
   inspectByte(stages, names);
   animateStage(selectedStage);
 }
@@ -531,21 +577,34 @@ function renderStage() {
 function render() {
  copyWordRun++;
  $('copy-word-status').textContent = '';
- selectors('round-buttons', selectedRound, '', selectRound);
+ selectors('round-buttons', selectedRound, '', selectRound, trace.rounds.map(({ round }) => round));
  selectors('key-buttons',selectedKey,'K',i=>{stopKeyPlayback();selectedKey=i;selectedWord=i*4;render()});
- $('round-prev').disabled = selectedRound === 0;
- $('round-next').disabled = selectedRound === 10;
+ $('round-prev').disabled = labRoundIndex() === 0;
+ $('round-next').disabled = labRoundIndex() === trace.rounds.length - 1;
  renderStage();
  $('active-round-key-label').textContent = `Key used in round ${selectedRound}: K${selectedRound}`;
  $('active-round-key').textContent = serialize(trace.keys[selectedRound]);
- $('operations').textContent=selectedRound===0?'Initial AddRoundKey':selectedRound===10?'SubBytes → ShiftRows → AddRoundKey. MixColumns is omitted in the final round.':'SubBytes → ShiftRows → MixColumns → AddRoundKey';
+ $('operations').textContent = Object.keys(trace.rounds[labRoundIndex()].stages).map(stage => STAGE_LABELS[stage]).join(' → ');
  $('key-label').textContent=`K${selectedKey}`;matrix($('key-matrix'),trace.keys[selectedKey],`Round key ${selectedKey}`);$('key-hex').textContent=serialize(trace.keys[selectedKey]);
  renderKeyFlow();
  const wordHex = word => Array.from(word,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
  $('derivation').replaceChildren(...trace.words.slice(selectedKey*4,selectedKey*4+4).map((word,j)=>{const i=selectedKey*4+j, div=document.createElement('div'); if(i<4) div.textContent=`w${i} = original key word ${wordHex(word)}`; else { const prev=trace.words[i-1], rotated=Uint8Array.of(prev[1],prev[2],prev[3],prev[0]); const rcon=[0,1,2,4,8,16,32,64,128,27,54]; const transformed=i%4===0?Uint8Array.from(rotated,(b,k)=>SBOX[b]^(k===0?rcon[i/4]:0)):prev; div.textContent=`w${i} = w${i-4} (${wordHex(trace.words[i-4])}) XOR ${i%4===0?'SubWord(RotWord(w'+(i-1)+')) XOR Rcon':'w'+(i-1)} (${wordHex(transformed)}) = ${wordHex(word)}`; } return div}));
- $('ciphertext').textContent=serialize(trace.ciphertext);renderWords();
+ renderWords();
  renderSelectedWord();
 }
+
+function renderLabOutput() {
+  if (!trace) return;
+  const bytes = trace.plaintext ?? trace.ciphertext;
+  $('ciphertext').textContent = $('lab-output-format').value === 'hex' ? serialize(bytes) :
+    Array.from(bytes, byte => {
+      if (byte < 0x20 || byte > 0x7e) return '\\x' + hexByte(byte);
+      if (byte === 0x5c) return '\\\\';
+      return String.fromCharCode(byte);
+    }).join('');
+}
+$('lab-output-format').addEventListener('change', renderLabOutput);
+
 function labUsesAscii(id) {
   return $(id + '-format').value === 'ascii';
 }
@@ -578,17 +637,22 @@ function updateLabFormat(id) {
   if (ascii) renderAsciiPreview(id);
 }
 
+function loadLabHex(id, value) {
+  $(id + '-format').value = 'hex';
+  $(id).value = value;
+  updateLabFormat(id);
+}
+
 function loadHexIntoLab(message, key) {
-  for (const [id, value] of [['message', message], ['key', key]]) {
-    $(id + '-format').value = 'hex';
-    $(id).value = value;
-    updateLabFormat(id);
-  }
+  loadLabHex('message', message);
+  loadLabHex('key', key);
 }
 
 function invalidateLabTrace() {
   copyWordRun++;
   labTraceRevision++;
+  pausePlayback();
+  stopKeyPlayback();
   $('copy-word-status').textContent = '';
   if (trace) {
     $('results').dataset.stale = 'true';
@@ -596,7 +660,7 @@ function invalidateLabTrace() {
   }
 }
 
-for (const id of ['message', 'key']) {
+for (const id of ['message', 'decrypt-ciphertext', 'key']) {
   updateLabFormat(id);
   $(id + '-format').addEventListener('change', () => {
     updateLabFormat(id);
@@ -612,17 +676,29 @@ for (const id of ['message', 'key']) {
   }
 }
 
-$('form').addEventListener('submit', event => {
-  event.preventDefault();
+function computeDecryption(ciphertext, key) {
+  const decoded = decryptBlock(ciphertext, key);
+  const rounds = [];
+  for (const { round, operation, state } of decoded.steps) {
+    if (rounds.at(-1)?.round !== round) rounds.push({ round, stages: {} });
+    const entry = rounds.at(-1);
+    entry.stages[INVERSE_STAGES[operation]] = state;
+    entry.state = state;
+  }
+  return { ...decoded, rounds };
+}
+
+function runLab({ reportErrors = true } = {}) {
   const blocks = [];
   let firstInvalidInput;
-  for (const id of ['message', 'key']) {
+  for (const id of [decrypting ? 'decrypt-ciphertext' : 'message', 'key']) {
     const input = labUsesAscii(id) ? $(id + '-ascii') : $(id);
     try {
       blocks.push(readLabBlock(id));
       $(id + '-error').textContent = '';
       input.removeAttribute('aria-invalid');
     } catch (error) {
+      if (!reportErrors) return;
       $(id + '-error').textContent = labUsesAscii(id) ? error.message : 'Enter exactly 32 hexadecimal characters (0–9, A–F).';
       input.setAttribute('aria-invalid', 'true');
       firstInvalidInput ??= input;
@@ -636,27 +712,83 @@ $('form').addEventListener('submit', event => {
   }
   pausePlayback();
   stopKeyPlayback();
-  trace = encryptBlock(...blocks);
-  messageBytes = blocks[0];
+  trace = decrypting ? computeDecryption(...blocks) : encryptBlock(...blocks);
+  labInputBytes = blocks[0];
   selectedStage = 'addRoundKey';
-  selectedRound = 0;
-  selectedWord = 0;
-  selectedKey = 0;
+  selectedRound = trace.rounds[0].round;
+  selectedKey = selectedRound;
+  selectedWord = selectedKey * 4;
   labTraceRevision++;
-  render();
   $('results').hidden = false;
+  renderLabOutput();
+  render();
   $('status').textContent = '';
   delete $('results').dataset.stale;
   $('form').querySelector('[type=submit]').classList.remove('needs-run');
+}
+
+function setLabDirection(reverse) {
+  if (decrypting === reverse) return;
+  pausePlayback();
+  stopKeyPlayback();
+  clearMotion();
+  decrypting = reverse;
+  trace = undefined;
+  labTraceRevision++;
+  copyWordRun++;
+  guideStep = 0;
+  $('lab-encrypt').setAttribute('aria-pressed', String(!reverse));
+  $('lab-decrypt').setAttribute('aria-pressed', String(reverse));
+  $('lab-message-input').hidden = reverse;
+  $('lab-ciphertext-input').hidden = !reverse;
+  $('lab-output-label').textContent = reverse ? 'Plaintext' : 'Ciphertext';
+  $('lab-trace-title').textContent = reverse ? 'Decryption' : 'Encryption';
+  $('sbox-reference').querySelector('summary').textContent = reverse ? 'Inverse S-box' : 'S-box';
+  $('results').hidden = true;
+  $('ciphertext').textContent = '';
+  $('status').textContent = '';
+  delete $('results').dataset.stale;
+  $('form').querySelector('[type=submit]').classList.remove('needs-run');
+  updateGuide();
+}
+
+$('form').addEventListener('submit', event => {
+  event.preventDefault();
+  runLab();
 });
+
+$('lab-encrypt').addEventListener('click', () => {
+  if (!decrypting) return;
+  setLabDirection(false);
+  runLab({ reportErrors: false });
+});
+$('lab-decrypt').addEventListener('click', () => {
+  if (decrypting) return;
+  if (!decryptOpened && trace && !$('results').hasAttribute('data-stale')) {
+    loadLabHex('decrypt-ciphertext', serialize(trace.ciphertext));
+  }
+  decryptOpened = true;
+  setLabDirection(true);
+  runLab({ reportErrors: false });
+});
+
 function setMode(on){$('guided').setAttribute('aria-pressed',String(on));$('free').setAttribute('aria-pressed',String(!on));$('guide').hidden=!on;updateGuide()}
 function updateGuide(){
+ const guide = decrypting ? decryptionGuide : encryptionGuide;
  $('guide-text').textContent=`${guideStep+1} / ${guide.length} — ${guide[guideStep]}`;
  $('guide-prev').disabled=guideStep===0;$('guide-next').disabled=guideStep===guide.length-1;
  if(!$('guide').hidden && trace){
-  if(guideStep===1){selectedRound=0;render();}
-  if(guideStep===2){selectedKey=1;selectedWord=4;render();}
-  if(guideStep===3){selectedRound=10;selectedKey=10;selectedWord=40;render();}
+  if (guideStep === 1) {
+    selectRound(trace.rounds[0].round);
+  } else if (guideStep === 2) {
+    selectedKey = decrypting ? 10 : 1;
+    selectedWord = selectedKey * 4;
+    render();
+  } else if (guideStep === 3) {
+    selectedKey = trace.rounds.at(-1).round;
+    selectedWord = selectedKey * 4;
+    selectRound(selectedKey);
+  }
  }
 }
 $('guided').addEventListener('click',()=>setMode(true));$('free').addEventListener('click',()=>setMode(false));$('guide-prev').addEventListener('click',()=>{guideStep--;updateGuide()});$('guide-next').addEventListener('click',()=>{guideStep++;updateGuide()});
@@ -667,8 +799,9 @@ labMode.addEventListener('change', () => {
 });
 playbackToggle.addEventListener('click', () => {
   if (playbackTimer) { pausePlayback(); return; }
-  if (selectedRound === 10 && selectedStage === 'addRoundKey') {
-    selectedRound = 0;
+  const last = trace.rounds.at(-1);
+  if (selectedRound === last.round && selectedStage === Object.keys(last.stages).at(-1)) {
+    selectedRound = trace.rounds[0].round;
     selectedStage = 'input';
     render();
   }
@@ -690,18 +823,27 @@ $('play-forward').addEventListener('click', () => {
 });
 $('play-reset').addEventListener('click', () => {
   pausePlayback();
-  selectedRound = 0;
+  selectedRound = trace.rounds[0].round;
   selectedStage = 'input';
   render();
 });
 $('stage-select').addEventListener('change', event => {pausePlayback();selectedStage=event.target.value;renderStage();});
-$('round-prev').addEventListener('click', () => selectRound(selectedRound - 1));
-$('round-next').addEventListener('click', () => selectRound(selectedRound + 1));
-$('reset-reference').addEventListener('click', () => {
-  loadHexIntoLab(REFERENCE_MESSAGE, REFERENCE_KEY);
-  selectedByte=0;
-  $('form').requestSubmit();
-});
+for (const [button, offset] of [['round-prev', -1], ['round-next', 1]]) {
+  $(button).addEventListener('click', () => {
+    const target = trace.rounds[labRoundIndex() + offset];
+    if (target) selectRound(target.round);
+  });
+}
+function resetLabReference() {
+  if (decrypting) {
+    loadLabHex('key', REFERENCE_KEY);
+    loadLabHex('decrypt-ciphertext', REFERENCE_CIPHERTEXT);
+    decryptOpened = true;
+  } else loadHexIntoLab(REFERENCE_MESSAGE, REFERENCE_KEY);
+  selectedByte = 0;
+  runLab();
+}
+$('reset-reference').addEventListener('click', resetLabReference);
 $('form').requestSubmit();
 
 let comparison, comparisonInputs, compareRound=0, compareStage='addRoundKey';
@@ -836,6 +978,7 @@ function readExecutionA() {
 
 let returnToExperiment;
 function openExperimentInLab(inputs, round, stage, returnTarget) {
+  setLabDirection(false);
   loadHexIntoLab(serialize(inputs[0]), serialize(inputs[1]));
   $('form').requestSubmit();
   selectedRound = round;
@@ -1880,7 +2023,7 @@ function renderLesson() {
   lessonRound.value = '10';
   $('inverse-lesson').hidden = lessonIndex !== 8;
   $('lesson-lab').hidden = false;
-  $('lesson-lab').textContent = lessonIndex === 8 ? 'Compare the final encryption round in Lab' : 'Inspect in Lab';
+  $('lesson-lab').textContent = lessonIndex === 8 ? 'Open reference decryption in Lab' : 'Inspect in Lab';
   $('lesson-computed').hidden = lessonIndex === 8;
   $('lesson-matrix').hidden = lessonIndex === 8;
   if (lessonIndex === 8) {
@@ -1959,7 +2102,7 @@ function openLessonFromLab(topic) {
 $('lab-try-concept').addEventListener('click', event => {
   event.preventDefault();
   const topicForStage = { input: 1, subBytes: 3, shiftRows: 4, mixColumns: 5, addRoundKey: 2 };
-  openLessonFromLab(topicForStage[selectedStage]);
+  openLessonFromLab(decrypting ? 8 : topicForStage[selectedStage]);
 });
 $('lab-try-keys').addEventListener('click', event => {
   event.preventDefault();
@@ -1986,7 +2129,23 @@ $('lesson-return-lab').addEventListener('click', event => {
   navigateTo('round-label');
 });
 $('lesson-lab').addEventListener('click', () => {
-  if (serialize(messageBytes) !== REFERENCE_MESSAGE || serialize(trace.keys[0]) !== REFERENCE_KEY) {
+  if (lessonIndex === 8) {
+    setLabDirection(true);
+    resetLabReference();
+    const step = inverseTrace.steps[Number(inverseStep.value)];
+    selectedRound = step.round;
+    selectedStage = INVERSE_STAGES[step.operation];
+    selectedKey = step.round;
+    selectedWord = step.round * 4;
+    render();
+    return;
+  }
+  if (decrypting) {
+    setLabDirection(false);
+    runLab({ reportErrors: false });
+  }
+  if (!trace) return;
+  if (serialize(labInputBytes) !== REFERENCE_MESSAGE || serialize(trace.keys[0]) !== REFERENCE_KEY) {
     $('status').textContent = 'Showing your computed trace. Select Reset reference to match the lesson example.';
   }
   pausePlayback();
@@ -2027,6 +2186,28 @@ document.querySelector('.mobile-nav details').addEventListener('keydown', event 
     event.currentTarget.querySelector('summary').focus();
   }
 });
+let connectedAddress;
+window.addEventListener('hexfield:navigation', ({ detail }) => {
+  if (detail.path !== '/connected') {
+    connectedAddress = undefined;
+    return;
+  }
+  const address = location.href;
+  if (connectedAddress === address) return;
+  connectedAddress = address;
+  if (PILOT_ORIGIN !== location.origin) {
+    if (PILOT_ORIGIN) location.replace(PILOT_ORIGIN + '/connected' + location.search + location.hash);
+    else $('connected-status').textContent = 'Connected is unavailable in the offline Workshop.';
+    return;
+  }
+  void import(appBasePath + 'connected/client.mjs').then(module => {
+    if (location.href === address) return module.activateConnected();
+  }).catch(() => {
+    if (location.href !== address) return;
+    connectedAddress = undefined;
+    $('connected-status').textContent = 'Connected is unavailable. Check your connection and try again.';
+  });
+});
 initializeNavigation(path => {
   if (path !== '/lab') { pausePlayback(); stopKeyPlayback(); clearMotion(); }
   else requestAnimationFrame(renderStage);
@@ -2049,7 +2230,7 @@ async function showConnectivity() {
   try {
     // Keep this cache name and shell list aligned with the service worker.
     const names = await caches.keys();
-    const cacheName = 'hexfield-shell-v57' + (appBasePath === '/' ? '' : ':' + appBasePath);
+    const cacheName = 'hexfield-shell-v61' + (appBasePath === '/' ? '' : ':' + appBasePath);
     if (!names.includes(cacheName)) throw new Error('Shell cache missing');
     const cache = await caches.open(cacheName);
     const required = ['', 'index.html', 'style.css', 'src/app.js', 'src/navigation.js', 'src/exercises.js', 'src/aes.js', 'src/aesx-draft.js', 'src/protect-preview.js'].map(path => appBasePath + path);

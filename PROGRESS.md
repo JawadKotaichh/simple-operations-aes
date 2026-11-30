@@ -1,6 +1,10 @@
 # Progress
 
-The [static Workshop is live](https://jawadkotaichh.github.io/simple-operations-aes/). All four GitHub checks and the Pages deployment passed for baseline commit `3e80817`. The entries below are dated engineering records. See [release acceptance](docs/RELEASE_ACCEPTANCE.md) for current release gates.
+2026-11-30. Project 6 was checked against the course brief. The Workshop and Connected now share one Node app and router. Connected uses GitHub sign-in, one SQLite database, per-account encrypted File Storage, Vault revisions, Secure Links and opt-in Workshop sync. [Current evidence](TEST_RESULTS.md) · [Release acceptance](docs/RELEASE_ACCEPTANCE.md)
+
+## Earlier engineering records
+
+The [static Workshop baseline](https://jawadkotaichh.github.io/simple-operations-aes/) was verified after the Pages deployment for commit `3e80817`.
 
 2026-11-29 readiness follow-up. Canceled pending Workshop requests on pause or logout, isolated Synapse compatibility and clarified native deployment and backup procedures. Local verification covered the browser, PostgreSQL, Synapse and isolated recovery. See [test results](TEST_RESULTS.md).
 

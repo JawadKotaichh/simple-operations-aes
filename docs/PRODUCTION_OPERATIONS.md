@@ -1,8 +1,7 @@
-# Production operations
+# HEXFIELD operations
 
-- Probe `/livez` for the gateway process and `/readyz` for connectivity to PostgreSQL and Synapse. Alert on two consecutive readiness failures and monitor systemd restarts. Verify Caddy’s certificate expiry and the public HTTPS endpoints from outside the host.
-- Export systemd journal events to your monitoring system. Gateway `request` events contain the operation category, HTTP status and duration. Track latency and error rates for login, registration, uploads, Vault and links. A host-local collector can read `http://127.0.0.1:4174/internal/metrics` for pooled connections, queued operations, aggregate ciphertext storage and request counters. Alert on persistent `retention_sweep_failed`, `account_reconciliation_failed` and database connection errors. Collect lock wait, disk headroom and backup age from the native services.
-- Use `journalctl -u hexfield-gateway -u hexfield-synapse` and `systemctl status hexfield-backup.timer`. Keep access logging limited to operational fields. Never capture account secrets, request bodies, OIDC callback parameters, Matrix credentials, AESX secrets or link bearer tokens.
-- For a forgotten local Matrix password, verify account ownership through the operator’s recovery procedure before performing a native Synapse password reset. Opening Vault packages still requires the original AESX secret. OIDC users recover their sign-in method at the configured provider.
-- Review concurrent login queues, PostgreSQL lock latency and durable storage headroom before increasing limits. Select quotas and service resource sizes using real workload and recovery measurements.
-- In an incident, preserve redacted timing and error evidence, revoke affected devices or tokens, and verify Vault and Secure Link retrieval with synthetic accounts after recovery. Keep users out of Connected until the affected trust boundary and backup integrity have been checked.
+- Use `/livez` to check the HTTP process and `/readyz` to check SQLite readiness. After setting GitHub credentials, exercise the GitHub sign-in flow separately.
+- The service journal records operation names, HTTP status and duration. A host-local collector can read `http://127.0.0.1:4173/internal/metrics` for database and upload metrics. Caddy keeps this endpoint private.
+- `HEXFIELD_DB` selects the on-disk SQLite file. Keep its parent directory writable only by the app service. Sessions, link records and encrypted file contents share the database.
+- `MAX_TRUSTED_DEVICES`, `DEFAULT_SHARE_HOURS`, `MAX_SHARE_HOURS`, `SHARE_ACCESS_DAYS`, `VAULT_VERSION_DAYS`, and `CIPHERTEXT_QUOTA_MIB` control Connected limits and retention.
+- Users can revoke HEXFIELD sessions or delete their own hosted data in **Account**. Rotating the GitHub OAuth secret requires updating `gateway.env` and restarting the Node service.

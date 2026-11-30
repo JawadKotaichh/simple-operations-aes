@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
@@ -7,12 +8,17 @@ import axe from 'axe-core';
 import { createPilotServer } from '../pilot/server.mjs';
 import { loadPolicy } from '../pilot/policy.mjs';
 import { openStore } from '../pilot/store.mjs';
+import { createGithubSignIn } from '../pilot/github.mjs';
+import { inspectPackage } from '../src/aesx-draft.js';
 
-// The real client loads from an isolated gateway. Authenticated panels use fixture
-// visibility only for layout checks; live Matrix behavior is covered by p2-*.mjs.
+// The real app and local sessions run against isolated SQLite. Only GitHub's responses are simulated.
 const policy = loadPolicy({});
 const store = openStore(':memory:', policy);
-const server = createPilotServer({ store, policy, workshopOrigin: '/workshop' });
+const github = createGithubSignIn({ clientId: 'fixture', clientSecret: 'fixture-secret',
+  request: async url => url.endsWith('/access_token') ? Response.json({ access_token: 'fixture-github-token' }) :
+    Response.json({ id: 123, login: 'fixture' }),
+});
+const server = createPilotServer({ store, policy, github });
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 let browser;
@@ -21,23 +27,30 @@ try {
   const context = await browser.newContext({ viewport: { width: 1484, height: 900 } });
   const page = await context.newPage();
   const errors = [];
+  const documents = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => { if (request.resourceType() === 'document') documents.push(request.url()); });
   await page.addInitScript({ content: axe.source });
-  await page.goto('http://127.0.0.1:' + server.address().port);
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+  await page.goto(origin + '/lab');
+  const message = 'AABBCCDDEEFF00112233445566778899';
+  await page.locator('#message').fill(message);
+  await page.locator('#round-buttons button').nth(4).click();
+  await page.evaluate(() => { document.documentElement.dataset.navigationProbe = 'original'; });
+  await page.locator('header').getByRole('link', { name: 'Connected', exact: true }).click();
+  assert.equal(new URL(page.url()).pathname, '/connected');
   await page.locator('#signin').waitFor({ state: 'visible' });
-  assert.equal(await page.locator('#registration').isVisible(), true);
-  assert.equal(await page.locator('#register').isVisible(), false);
-  assert.equal(await page.locator('#login [name=device]').isVisible(), false);
-  for (const link of await page.locator('header a').all()) assert.equal(await link.getAttribute('href'), '/workshop/');
-  await page.locator('#registration>summary').click();
-  await page.locator('#register [name=username]').fill('fixture-user');
-  await page.locator('#register [name=password]').fill('synthetic-long-password');
-  await page.locator('#register [name=confirmation]').fill('mismatched-password');
-  await page.locator('#register [name=invitation]').fill('synthetic-invitation');
-  await page.locator('#register button').click();
-  await page.locator('#status').getByText('The passwords must match.', { exact: true }).waitFor();
-  assert.equal(await page.locator('#register [name=confirmation]').evaluate(node => node === document.activeElement), true);
-  await page.locator('#registration>summary').click();
+  await page.goBack();
+  await page.waitForURL(origin + '/lab');
+  assert.equal(await page.locator('#message').inputValue(), message);
+  assert.equal(await page.locator('#round-buttons button').nth(4).getAttribute('aria-pressed'), 'true');
+  await page.goForward();
+  await page.waitForURL(origin + '/connected');
+  assert.equal(await page.locator('html').getAttribute('data-navigation-probe'), 'original');
+  assert.deepEqual(documents, [origin + '/lab']);
+  assert.equal(await page.getByRole('link', { name: 'Continue with GitHub' }).isVisible(), true);
+  assert.equal(await page.locator('#github-unavailable').isVisible(), false);
   await page.screenshot({ path: join(tmpdir(), 'hexfield-connected-signin.png') });
   for (const width of [320, 390, 768, 1484]) {
     await page.setViewportSize({ width, height: 900 });
@@ -49,20 +62,20 @@ try {
     assert.deepEqual(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })), [], name);
   };
   await audit('Sign-in');
+  await page.getByRole('button', { name: 'Switch to light theme' }).click();
+  await audit('Sign-in, light theme');
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
   await page.evaluate(() => {
     document.querySelector('#signin').hidden = true;
     document.querySelector('#workspace').hidden = false;
   });
-  for (const panel of ['vault', 'shares', 'account']) {
+  for (const panel of ['cloud-vault', 'files', 'shares', 'account']) {
     await page.evaluate(id => {
-      for (const control of document.querySelectorAll('nav [data-page]')) {
-        control.setAttribute('aria-pressed', String(control.dataset.page === id));
-        document.getElementById(control.dataset.page).hidden = control.dataset.page !== id;
+      for (const control of document.querySelectorAll('#workspace nav [data-panel]')) {
+        control.setAttribute('aria-pressed', String(control.dataset.panel === id));
+        document.getElementById(control.dataset.panel).hidden = control.dataset.panel !== id;
       }
     }, panel);
-    if (panel === 'account') {
-      assert.equal(await page.locator('#change-password').isVisible(), false);
-    }
     await audit(panel);
     await page.screenshot({ path: join(tmpdir(), `hexfield-connected-${panel}.png`) });
     for (const width of [320, 390, 768, 1484]) {
@@ -71,26 +84,126 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${panel} at ${width}px`);
     }
   }
-  const workshop = await page.context().newPage();
-  await workshop.goto('http://127.0.0.1:' + server.address().port + '/workshop/protect');
+  await page.route(url => url.origin === 'https://github.com' && url.pathname === '/login/oauth/authorize', route => {
+    const authorize = new URL(route.request().url());
+    const callback = new URL(authorize.searchParams.get('redirect_uri'));
+    callback.search = new URLSearchParams({ code: 'fixture-code', state: authorize.searchParams.get('state') });
+    return route.fulfill({ status: 302, headers: { Location: callback.href } });
+  });
+  await page.reload();
+  const signIn = page.getByRole('link', { name: 'Continue with GitHub' });
+  await signIn.waitFor();
+  const authorization = await page.request.get(origin + await signIn.getAttribute('href'), { maxRedirects: 0 });
+  assert.equal(authorization.status(), 302);
+  await page.goto(authorization.headers().location);
+  await page.locator('#workspace').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#connection').textContent(), '@fixture');
+  assert.equal(await page.locator('button[data-panel=files]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => document.cookie.includes('hexfield=')), false);
+  const workshop = await context.newPage();
+  await workshop.goto(origin + '/protect');
   await workshop.locator('[data-content=text]').click();
   await workshop.locator('#protect-text').fill('synthetic share connection');
   await workshop.locator('#protect-secret').fill('synthetic share passphrase');
   await workshop.locator('#protect-form button[type=submit]').click();
   await workshop.locator('#protect-result').waitFor();
-  assert.equal(await workshop.locator('#connected-sharing').isVisible(), false);
   const opening = workshop.waitForEvent('popup');
-  await workshop.locator('#connect-sharing').click();
+  await workshop.locator('#package-link').click();
   const connected = await opening;
-  await connected.locator('#signin').waitFor({ state: 'visible' });
-  await workshop.locator('#connected-sharing').waitFor();
-  assert.equal(await connected.locator('#workshop-unlock').isVisible(), false, 'Sharing does not require opting into data sync');
+  await connected.locator('#protect-share-state').filter({ hasText: 'Package selected in Protect.' }).waitFor();
+  assert.equal(new URL(connected.url()).origin, origin);
+  assert.equal(await connected.locator('#workshop-unlock').isVisible(), false);
+  await connected.getByRole('button', { name: 'Create retrieval link' }).click();
+  await connected.locator('#share-url').waitFor();
+  const share = new URL(await connected.locator('#share-url').inputValue());
+  assert.equal(share.pathname, '/connected');
+  assert.match(share.hash, /^#share=[\w-]{43}$/);
+  await connected.getByRole('button', { name: 'Copy link' }).click();
+  await connected.getByText('Link copied.', { exact: true }).waitFor();
+  assert.equal(await connected.evaluate(() => navigator.clipboard.readText()), share.href);
   await connected.close();
-  await workshop.evaluate(() => window.dispatchEvent(new Event('focus')));
-  assert.equal(await workshop.locator('#connected-sharing').isVisible(), false);
   await workshop.close();
+  const recipient = await context.newPage();
+  await recipient.goto(share.href);
+  await recipient.getByRole('button', { name: 'Download ciphertext' }).waitFor();
+  assert.equal(await recipient.locator('#workspace').isVisible(), false);
+  const redeeming = recipient.waitForEvent('download');
+  await recipient.getByRole('button', { name: 'Download ciphertext' }).click();
+  assert.equal(inspectPackage(await readFile(await (await redeeming).path(), 'utf8')), 'password');
+  await recipient.close();
+
+  const accountTab = page.getByRole('button', { name: 'Account', exact: true });
+  await page.getByRole('button', { name: 'Cloud Vault', exact: true }).click();
+  assert.equal(await page.locator('#vault-password-field').isVisible(), false);
+  await page.locator('#vault-upload select[name=kind]').selectOption('experiment');
+  assert.equal(await page.locator('#vault-password-field').isVisible(), true);
+  await page.getByRole('button', { name: 'Open preferences' }).click();
+  assert.equal(await accountTab.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('[data-sync=experiment]').evaluate(el => el === document.activeElement), true);
+  await page.locator('[data-sync=preferences]').check();
+  await page.evaluate(() => localStorage.setItem('hexfield-appearance', 'light'));
+  await page.getByRole('button', { name: 'Cloud Vault', exact: true }).click();
+  assert.equal(await page.locator('#vault-upload select[name=kind]').inputValue(), 'experiment');
+  await page.locator('#workshop-sync-panel > summary').click();
+  await page.getByLabel('Workshop sync passphrase').fill('synthetic sync passphrase');
+  const syncing = page.waitForResponse(response => response.url().endsWith('/api/workshop/preferences') &&
+    response.request().method() === 'PUT');
+  await page.getByRole('button', { name: 'Unlock Workshop sync' }).click();
+  assert.equal((await syncing).status(), 200);
+  await page.getByRole('button', { name: 'Pause and lock Workshop sync' }).click();
+
+  const fileTab = page.getByRole('button', { name: 'File Storage', exact: true });
+  await fileTab.click();
+  await page.getByText('No files yet.', { exact: true }).waitFor();
+  const documentCount = documents.length;
+  await page.locator('header').getByRole('link', { name: 'Lab', exact: true }).click();
+  await page.locator('header').getByRole('link', { name: 'Connected', exact: true }).click();
+  assert.equal(documents.length, documentCount);
+  assert.equal(await fileTab.getAttribute('aria-pressed'), 'true');
+  const name = 'résumé.bin';
+  const original = Buffer.concat([Buffer.from('synthetic unordered bytes'), Buffer.from([0, 255, 128, 13, 10])]);
+  const password = 'synthetic file passphrase';
+  await page.locator('#file-upload [name=file]').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: original });
+  await page.locator('#file-upload [name=password]').fill(password);
+  const uploading = page.waitForRequest(request => request.url().endsWith('/api/files') && request.method() === 'POST');
+  await page.getByRole('button', { name: 'Encrypt & store' }).click();
+  const upload = await uploading;
+  const body = upload.postData();
+  assert.equal(inspectPackage(body), 'password');
+  assert.equal(body.includes(password) || JSON.stringify(upload.headers()).includes(password), false);
+  assert.equal(body.includes('synthetic unordered bytes'), false);
+  await page.getByText('File stored.', { exact: true }).waitFor();
+  await page.getByText(name, { exact: true }).waitFor();
+  await page.reload();
+  await fileTab.click();
+  await page.getByRole('button', { name: 'Download ' + name, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Unlock file' });
+  await audit('Unlock file');
+  const unlockPassword = dialog.getByLabel('File password');
+  const unlockButton = dialog.getByRole('button', { name: 'Download', exact: true });
+  let downloads = 0;
+  page.on('download', () => { downloads += 1; });
+  await unlockPassword.fill('synthetic wrong password');
+  await unlockButton.click();
+  await dialog.getByText('Could not unlock this file. Check your file password.', { exact: true }).waitFor();
+  assert.equal(downloads, 0);
+  await unlockPassword.fill(password);
+  const downloading = page.waitForEvent('download');
+  await unlockButton.click();
+  const downloaded = await downloading;
+  assert.equal(downloaded.suggestedFilename(), name);
+  assert.deepEqual(await readFile(await downloaded.path()), original);
+  await dialog.waitFor({ state: 'hidden' });
+  page.once('dialog', confirmation => void confirmation.accept());
+  await page.getByRole('button', { name: 'Delete ' + name, exact: true }).click();
+  await page.getByText('No files yet.', { exact: true }).waitFor();
+  await accountTab.click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await signIn.waitFor();
+  assert.equal(await (await page.request.get(origin + '/api/session')).json(), null);
+
   assert.deepEqual(errors, []);
-  console.log('Passed connected UI checks: sign-in/registration validation, configured links, account disclosures, responsive panels, accessibility and the real cross-window sharing handshake.');
+  console.log('Passed same-origin navigation, GitHub sign-in, responsive panels, cross-window sharing, and encrypted File Storage.');
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

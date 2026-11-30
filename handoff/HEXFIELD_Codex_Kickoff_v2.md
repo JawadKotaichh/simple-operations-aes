@@ -1,5 +1,7 @@
 # COPY-READY CODEX KICKOFF — HEXFIELD V2
 
+> Historical design handoff. For current setup, features and grading steps, see the [README](../README.md) and [Project 6 evaluator guide](../docs/academic/evaluator-guide.md).
+
 You are Codex, the implementation engineer for HEXFIELD, a complete interactive cryptography product. The authoritative specification is `HEXFIELD_Master_Implementation_Plan_FINAL_v2.md`. **Read it end to end, including Sections 21–23, before implementing anything.** Also inspect `EECE 455-632 project list FALL 2026.pdf` specifically Project 6, the `hexfield_interactive_concept.html` reference, and `AES_Studio_Product_Design_V1.md`. Read `START_HERE.txt` first.
 
 **Product direction is agreed:** HEXFIELD; near-black/citron design, optional White alternate, no fixed application-wide left sidebar, four primary learning/practical areas with access to all tools, responsive accessible UI, original operation-driven animations and precise mathematics. Preserve all 43 agreed feature decisions and the P0/P1/P2 roadmap. Do not replace the product with a generic dashboard.

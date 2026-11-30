@@ -83,8 +83,7 @@ export function encryptBlock(message, key) {
   return {...schedule, rounds, ciphertext:state.slice()};
 }
 
-const inverseSbox = new Uint8Array(256);
-SBOX.forEach((value, index) => { inverseSbox[value] = index; });
+export const INVERSE_SBOX = Object.freeze(SBOX.map((_, value) => SBOX.indexOf(value)));
 
 /** @param {Uint8Array} state */
 function inverseMixColumns(state) {
@@ -103,11 +102,11 @@ function inverseMixColumns(state) {
 /** @param {Uint8Array} ciphertext @param {Uint8Array} key */
 export function decryptBlock(ciphertext, key) {
   requireBlock(ciphertext, 'Ciphertext');
-  const { keys } = expandKey(key);
+  const schedule = expandKey(key);
   const steps = [];
   let state = ciphertext.slice();
   for (let round = 10; round >= 0; round--) {
-    state = addRoundKey(state, keys[round]);
+    state = addRoundKey(state, schedule.keys[round]);
     steps.push({ round, operation: 'AddRoundKey', state });
     if (round === 0) break;
     if (round < 10) {
@@ -120,10 +119,10 @@ export function decryptBlock(ciphertext, key) {
       return input[4 * ((Math.floor(index / 4) + 4 - row) % 4) + row];
     });
     steps.push({ round, operation: 'InvShiftRows', state });
-    state = Uint8Array.from(state, byte => inverseSbox[byte]);
+    state = Uint8Array.from(state, byte => INVERSE_SBOX[byte]);
     steps.push({ round, operation: 'InvSubBytes', state });
   }
-  return { plaintext: state, steps };
+  return { ...schedule, plaintext: state, steps };
 }
 
 // Compare calculated bytes without assuming that a successful call means a match.

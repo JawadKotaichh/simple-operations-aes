@@ -1,5 +1,7 @@
 # HEXFIELD — Project 6 Instructor/Grader Checklist (V2)
 
+> Historical design handoff. For current setup, features and grading steps, see the [README](../README.md) and [Project 6 evaluator guide](../docs/academic/evaluator-guide.md).
+
 This is excerpted from the complete implementation master plan. The professor’s quoted requirements are the authority. This file is a quick reference, not a replacement for the master plan.
 
 # 21. Final locked Project 6 contract and demonstration checklist

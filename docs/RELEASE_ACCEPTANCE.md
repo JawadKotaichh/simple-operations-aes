@@ -2,17 +2,11 @@
 
 | Scope | Evidence and status |
 | --- | --- |
-| P1 AES, Lab, Academy, Playground, Protect, Receive, Key Center, Vault and offline support | Implemented. See [test results](../TEST_RESULTS.md) for actual runs and [Academy coverage](releases/academy-coverage.md) for the nine-module map. |
-| P1 responsive, accessibility and AESX | Desktop automation and independent OpenSSL fixtures are available. Android and iOS device runs, representative constrained-device measurements, manual assistive technology and novice participant runs are pending. |
-| P2 Connected flows | Native checks cover onboarding, device sessions, Cloud Vault, Secure Links, opt-in Workshop sync and account erasure. Provider-backed OIDC and WebAuthn require live verification. |
-| Static deployment | GitHub Pages is public and publishes the Workshop from main. Baseline homepage, Academy and service-worker responses were verified over HTTPS. [Baseline Pages run](https://github.com/JawadKotaichh/simple-operations-aes/actions/runs/46306260511) |
-| Connected production | Native units, proxy configuration, PostgreSQL migrations and backup timer have automated and isolated test evidence. VPS deployment, public DNS, provider credentials, certificates, production restoration and capacity remain pending. |
-| Independent security | An audit scope and threat model are ready. Independent approval is pending. |
+| Project 6 | Coverage verified for the AES-128 lookup tables, hex inputs, separate round and key selection and 4×4 byte matrices. [Evaluator guide](academic/evaluator-guide.md) · [Requirements and evidence](academic/project-6-requirements.md) |
+| Workshop | Node and Edge checks cover the Lab, Academy, Playground, AESX, Saved files, Keys, responsive layout, automated accessibility and offline use. [Test results](../TEST_RESULTS.md) |
+| Connected | SQLite and API tests cover session lifecycle, owner-scoped storage and Secure Links. Edge tests exercise the shared router, GitHub sign-in with simulated provider responses, link creation and redemption, Workshop sync and encrypted File Storage. [Connected capabilities](releases/p2-pilot.md) |
+| Hosted Workshop | GitHub Pages publishes the static Workshop from main. The baseline run verified homepage, Academy and service-worker responses at the project subpath. [Baseline Pages run](https://github.com/JawadKotaichh/simple-operations-aes/actions/runs/46306260511) |
+| Hosted Connected | Caddy and systemd configuration is available for the single Node service. Hosted startup and live GitHub authorization on the final HTTPS origin are pending. [Deployment guide](PRODUCTION_DEPLOYMENT.md) |
+| Manual and independent review | Physical Android and iOS, representative constrained devices, screen-reader checks, novice testing and independent AESX/security acceptance are pending. |
 
-Record the release commit, environment, commands, dates, failures and authorized exceptions before accepting either phase. See the [native installation guide](PRODUCTION_DEPLOYMENT.md), [security audit scope](PRODUCTION_SECURITY.md), [backup drill](BACKUP_AND_RECOVERY.md) and [testing instructions](../TESTING.md).
-
-Manual checklists are available for [Android, iOS and low-memory devices](MOBILE_ACCEPTANCE.md), [screen readers and keyboard access](ACCESSIBILITY_ACCEPTANCE.md), [novice learners](NOVICE_USABILITY_TESTING.md), [independent AESX validation](AESX_FINAL_VALIDATION.md) and [independent security review](PRODUCTION_SECURITY.md).
-
-## Repository protection
-
-The repository currently has no effective protection rule on `main`. To require CI for future updates, open **Settings → Branches → Add branch protection rule**, enter `main`, enable **Require status checks to pass before merging**, and select the GitHub Actions checks **verify**, **browser**, **connected** and **connected-postgres**. Keep force pushes and deletions disabled. Save the rule after agreeing how maintainers should handle direct pushes and emergency releases.
+Manual checklists cover [physical devices](MOBILE_ACCEPTANCE.md), [accessibility](ACCESSIBILITY_ACCEPTANCE.md), [novice usability](NOVICE_USABILITY_TESTING.md), [AESX validation](AESX_FINAL_VALIDATION.md), and [independent security review](PRODUCTION_SECURITY.md).

@@ -6,12 +6,6 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "node build.mjs",
-    "start": "node server.mjs",
-    "test": "node --test checks/storage.mjs checks/connected.mjs"
-  },
-  "dependencies": {
-    "esbuild": "0.28.2",
-    "pg": "8.16.3"
+    "test": "node --test checks/storage.mjs checks/connected.mjs checks/sqlite.mjs"
   }
 }

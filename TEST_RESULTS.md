@@ -1,5 +1,16 @@
 # Test results
 
+## 2026-11-30 unified Workspace and Project 6
+
+- `npm run verify` passed syntax, lint, type checking, 44 unit tests and static build verification. The Project 6 check separately reran the 16 AES tests, including finite-field lookup tables, FIPS round keys, independent round states and OpenSSL comparisons.
+- `npm run test:browser` passed in Edge. It exercised all encryption rounds and keys, inverse operations, Academy, Playground, AESX, responsive layouts, automated accessibility and offline use.
+- `npm --prefix pilot test` passed seven API and SQLite tests. `npm run test:connected-ui` passed in Edge using simulated GitHub responses. It covered same-page navigation, account sessions, files and downloads, Workshop sync, Secure Links and responsive layouts.
+- The hosted OAuth callback, physical devices and independent security review remain pending. [Release acceptance](docs/RELEASE_ACCEPTANCE.md)
+
+## Historical verification
+
+The entries below describe earlier builds and their test setups.
+
 ## 2026-11-30 Connected scope update
 
 - `npm run verify` passed lint, type checking, 43 tests and static build verification. Edge passed the standalone Workshop browser suite.

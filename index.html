@@ -6,29 +6,43 @@
   <a class="brand" href="/"><span aria-hidden="true">✳</span> HEXFIELD</a>
   <nav aria-label="Main navigation">
     <a href="/lab">Lab</a><a href="/academy">Academy</a><a href="/playground">Playground</a><a href="/protect">Encrypt &amp; Open</a><a href="/help">Help</a>
+    <a href="/connected" data-connected-nav hidden>Connected</a>
   </nav>
   <button type="button" id="theme-toggle" class="icon-control theme-toggle" aria-label="Switch to light theme" title="Switch to light theme">
     <span class="theme-sun"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg></span>
     <span class="theme-moon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.9 13.35A9 9 0 0 1 10.65 3.1a9 9 0 1 0 10.25 10.25Z"/></svg></span>
   </button>
 </header>
-<nav class="mobile-nav" aria-label="Mobile navigation"><a href="/lab">Lab</a><a href="/academy">Learn</a><a href="/playground">Experiment</a><a href="/protect">Encrypt &amp; Open</a><details><summary>More</summary><div><a href="/saved">Saved files</a><a href="/keys">Keys</a><a href="/help">Help</a></div></details></nav>
+<nav class="mobile-nav" aria-label="Mobile navigation"><a href="/lab">Lab</a><a href="/academy">Learn</a><a href="/playground">Experiment</a><a href="/protect">Encrypt &amp; Open</a><details><summary>More</summary><div><a href="/saved">Saved files</a><a href="/keys">Keys</a><a href="/help">Help</a><a href="/connected" data-connected-nav hidden>Connected</a></div></details></nav>
 <main id="top">
 <section id="home" class="hero active-page" data-page="/">
   <div><h1>See what happens <em>inside AES.</em></h1><a class="primary link" href="/lab">Open AES Lab <span aria-hidden="true">↗</span></a></div>
   <div class="hero-mark" aria-hidden="true"><span>✳</span></div>
 </section>
 <section data-page="/lab" id="showcase" tabindex="-1">
-<div class="page-heading"><h2>AES Lab</h2><div class="mode-bar" role="group" aria-label="Lab experience"><button type="button" id="free" aria-pressed="true">Explore</button><button type="button" id="guided" aria-pressed="false">Guided</button></div></div>
+<div class="page-heading lab-heading">
+  <h2>AES Lab</h2>
+  <div class="lab-heading-controls">
+    <div class="mode-bar" role="group" aria-label="AES operation"><button type="button" id="lab-encrypt" aria-pressed="true">Encrypt</button><button type="button" id="lab-decrypt" aria-pressed="false">Decrypt</button></div>
+    <div class="mode-bar" role="group" aria-label="Lab experience"><button type="button" id="free" aria-pressed="true">Explore</button><button type="button" id="guided" aria-pressed="false">Guided</button></div>
+  </div>
+</div>
 <div id="guide" hidden><p id="guide-text" aria-live="polite"></p><button type="button" id="guide-prev">← Previous</button><button type="button" id="guide-next">Next →</button></div>
 <form id="form" novalidate>
   <div class="inputs">
-    <div class="lab-input">
+    <div class="lab-input" id="lab-message-input">
       <label class="format-control"><span class="sr-only">Message format</span><select id="message-format" class="lab-format"><option value="hex">HEX</option><option value="ascii">ASCII</option></select></label>
       <label id="message-hex-field">Message<input id="message" value="00112233445566778899AABBCCDDEEFF" autocomplete="off" spellcheck="false" aria-describedby="message-error" maxlength="32"></label>
       <label id="message-ascii-field" hidden>Message<input id="message-ascii" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="message-ascii-preview message-error" disabled></label>
       <p id="message-ascii-preview" class="ascii-preview" hidden></p>
       <span class="error" id="message-error"></span>
+    </div>
+    <div class="lab-input" id="lab-ciphertext-input" hidden>
+      <label class="format-control"><span class="sr-only">Ciphertext format</span><select id="decrypt-ciphertext-format" class="lab-format"><option value="hex">HEX</option><option value="ascii">ASCII</option></select></label>
+      <label id="decrypt-ciphertext-hex-field">Ciphertext<input id="decrypt-ciphertext" autocomplete="off" spellcheck="false" aria-describedby="decrypt-ciphertext-error" placeholder="32 hex digits"></label>
+      <label id="decrypt-ciphertext-ascii-field" hidden>Ciphertext<input id="decrypt-ciphertext-ascii" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="decrypt-ciphertext-ascii-preview decrypt-ciphertext-error" disabled></label>
+      <p id="decrypt-ciphertext-ascii-preview" class="ascii-preview" hidden></p>
+      <span class="error" id="decrypt-ciphertext-error"></span>
     </div>
     <div class="lab-input">
       <label class="format-control"><span class="sr-only">Key format</span><select id="key-format" class="lab-format"><option value="hex">HEX</option><option value="ascii">ASCII</option></select></label>
@@ -45,10 +59,14 @@
   <span id="status" role="status"></span>
 </form>
 <div id="results" hidden>
-<div class="result-line"><span>Ciphertext</span><output id="ciphertext"></output></div>
+<div class="result-line">
+  <span id="lab-output-label">Ciphertext</span>
+  <output id="ciphertext" aria-labelledby="lab-output-label"></output>
+  <select id="lab-output-format" aria-label="Result format"><option value="hex">HEX</option><option value="ascii">ASCII</option></select>
+</div>
 <div class="panels">
 <article class="trace-panel">
-<div class="panel-title"><h3>Encryption</h3><button type="button" id="replay-operation" class="secondary icon-control" aria-label="Replay operation" title="Replay operation">↻</button></div>
+<div class="panel-title"><h3 id="lab-trace-title">Encryption</h3><button type="button" id="replay-operation" class="secondary icon-control" aria-label="Replay operation" title="Replay operation">↻</button></div>
 <div id="round-buttons" class="selectors" role="group" aria-label="Select round"></div>
 <div class="round-navigation" role="group" aria-label="Step through rounds">
   <button class="secondary icon-control" type="button" id="round-prev" aria-label="Previous round" title="Previous round">←</button><h4 id="round-label" aria-live="polite"></h4><button class="secondary icon-control" type="button" id="round-next" aria-label="Next round" title="Next round">→</button>
@@ -181,7 +199,7 @@
         <div class="result-actions"><button class="primary" id="package-download" type="button">Download encrypted file <span aria-hidden="true">↓</span></button></div>
         <details id="generated-key"><summary>Unlock key</summary><code id="generated-secret"></code><p>Keep this key separately to open your file.</p><button class="secondary" id="copy-generated-key" type="button">Copy key</button></details>
         <details class="save-file-options"><summary>Save on this device</summary><label>Name<input id="vault-label" maxlength="80" value="Encrypted file" autocomplete="off"></label><button class="secondary" id="vault-save" type="button">Save file</button><p id="save-file-status" role="status"></p><a href="/saved" class="subtle-link">View saved files ↗</a></details>
-        <div class="sharing-options"><button class="text-button" id="connect-sharing" type="button">Connect to share ↗</button><div id="connected-sharing" class="result-actions" hidden><button class="secondary" id="package-link" type="button">Create link</button></div><p id="sharing-status" role="status"></p></div>
+        <div id="connected-sharing" class="result-actions" hidden><button class="secondary" id="package-link" type="button">Create link ↗</button></div>
       </div>
     </form>
   </article>
@@ -234,7 +252,7 @@
 <section data-page="/help" id="about" class="about">
 <h2>Help</h2>
 <p id="connectivity" role="status"></p>
-<details><summary>What can I enter in the Lab?</summary><p>Choose hexadecimal or ASCII separately for the message and key. A block takes 32 hex digits or 16 printable ASCII characters, including spaces. Each ASCII character becomes one byte, and the Lab shows the converted bytes. Ciphertext is displayed in hexadecimal. State bytes fill each column from top to bottom.</p></details>
+<details><summary>What can I enter in the Lab?</summary><p>Choose hexadecimal or ASCII separately for the message or ciphertext and the key. Each input takes 32 hex digits or 16 printable ASCII characters, including spaces. Use HEX for ciphertext containing non-printable bytes. ASCII results display non-printable bytes as \xNN. State matrices fill from top to bottom in each column.</p></details>
 <details><summary>Which tool protects files?</summary><p>The Lab exposes the internals of single-block AES for learning. Protect uses authenticated AES-GCM for sample package testing. The approved AESX preview is still undergoing validation and is not production-ready.</p></details>
 <details><summary>What is an AESX file?</summary><p>AESX is HEXFIELD's encrypted file format. Use sample data while its compatibility and security acceptance are being completed. A password or key is required to open a file; losing it can prevent recovery. Saved files and protected keys stay in this browser unless you explicitly share or export them.</p></details>
 <details id="authentication-help"><summary>Why does a package fail to open?</summary><p>Check that the selected file is a HEXFIELD sample package and that you entered the matching unlock key or password. Authentication must succeed before the app shows any contents. Losing the unlock secret can permanently prevent access.</p></details>
@@ -242,4 +260,208 @@
 <details id="workshop-sync"><summary>Connect to Workshop sync</summary><p>Enable Academy progress or appearance sync in the connected workspace. Your work stays on this device until you unlock and enable sync.</p><button class="secondary" id="connect-workshop-sync" type="button">Open connected workspace</button><p id="workshop-sync-status" role="status"></p></details>
 <details><summary>Can I use HEXFIELD offline?</summary><p>After the local app has loaded and its offline shell is ready, supported local tools can run without a network connection in the same browser and site. The local preview does not synchronize to other devices.</p></details>
 <details><summary>About the AES engine</summary><p>The educational engine uses an AES S-box and finite-field multiplication lookup tables. Matrices use column-major AES layout: each column contains four consecutive bytes. This teaching implementation is not intended to protect confidential data.</p></details>
-</section></main><footer><a href="/">✳ HEXFIELD</a><a href="/help">Help ↗</a></footer><script type="module" src="/src/app.js"></script><script type="module" src="/src/protect-preview.js"></script></body></html>
+</section>
+
+<section id="connected" data-page="/connected" tabindex="-1">
+  <div class="page-heading"><h2>Connected</h2><span id="connection"></span></div>
+  <p id="connected-status" role="status"></p>
+  <section id="redeem" class="connected-card connected-entry" hidden aria-labelledby="redeem-heading">
+    <svg class="connected-entry-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>
+    <h3 id="redeem-heading">Encrypted package</h3>
+    <p>Download the AESX file, then open it in Encrypt &amp; Open using the password or key from the sender.</p>
+    <button id="redeem-button" class="primary" type="button">Download ciphertext</button>
+  </section>
+  <section id="signin" class="connected-card connected-entry" hidden aria-labelledby="signin-heading">
+    <svg class="connected-entry-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
+    <h3 id="signin-heading">Sign in</h3>
+    <p>Access your encrypted files, Vault, and Secure Links.</p>
+    <a id="github-signin" class="primary" href="/auth/github" hidden>
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.16-.89-1.16-.73-.5.05-.49.05-.49.8.06 1.22.82 1.22.82.72 1.22 1.88.87 2.34.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.01.08-2.1 0 0 .67-.22 2.2.82A7.65 7.65 0 0 1 8 3.88c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.09.16 1.9.08 2.1.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.55.74.55 1.49v2.19c0 .21.15.45.55.38A8 8 0 0 0 8 0Z"/></svg>
+      Continue with GitHub
+    </a>
+    <p id="share-signin-hint" hidden>After signing in, return to Encrypt &amp; Open to create the link.</p>
+    <p id="github-unavailable" hidden>GitHub sign-in is unavailable until the server is configured.</p>
+    <button id="protect-share-transfer" type="button" hidden>Move staged package to the signed-in tab</button>
+  </section>
+  <div id="workspace" hidden>
+    <nav class="connected-nav" aria-label="Workspace">
+      <button type="button" data-panel="files" aria-controls="files" aria-pressed="true">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+        File Storage
+      </button>
+      <button type="button" data-panel="cloud-vault" aria-controls="cloud-vault" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="2.5"/><path d="M12 7v2.5m0 5V17m-5-5h2.5m5 0H17"/></svg>
+        Cloud Vault
+      </button>
+      <button type="button" data-panel="shares" aria-controls="shares" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 1 0-5.7-5.7l-1.5 1.5M14 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></svg>
+        Secure Links
+      </button>
+      <button type="button" data-panel="account" aria-controls="account" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/></svg>
+        Account
+      </button>
+    </nav>
+    <section id="files" hidden aria-labelledby="files-heading">
+      <h3 class="connected-panel-title" id="files-heading" tabindex="-1">File Storage</h3>
+      <div class="connected-columns">
+        <div class="connected-card">
+          <h4>Upload a file</h4>
+          <form id="file-upload">
+            <div class="connected-field">
+              <label for="connected-file">File</label><span id="file-limit">Up to 25 MiB</span>
+              <input id="connected-file" name="file" type="file" required aria-describedby="file-limit">
+            </div>
+            <div class="connected-field">
+              <label for="connected-file-password">File password</label><span id="file-password-hint">12+ characters</span>
+              <input id="connected-file-password" name="password" type="password" required minlength="12" maxlength="1024" autocomplete="off" aria-describedby="file-password-hint">
+            </div>
+            <button class="primary" type="submit">Encrypt &amp; store</button>
+          </form>
+          <p id="file-status" role="status"></p>
+        </div>
+        <div class="connected-card">
+          <div class="connected-card-heading"><h4 id="stored-files-heading">My files</h4><button id="refresh-files" class="text-button" type="button">Refresh</button></div>
+          <p id="files-empty" class="connected-empty" role="status">Loading files…</p>
+          <ul id="stored-files" class="connected-list" aria-labelledby="stored-files-heading"></ul>
+        </div>
+      </div>
+      <dialog id="file-unlock" aria-labelledby="file-unlock-heading">
+        <h4 id="file-unlock-heading">Unlock file</h4>
+        <p id="file-unlock-name"></p>
+        <form id="file-download">
+          <label>File password <input name="password" type="password" required maxlength="1024" autocomplete="off"></label>
+          <p id="file-unlock-status" role="status"></p>
+          <div class="actions">
+            <button id="cancel-file-download" type="button">Cancel</button>
+            <button class="primary" type="submit">Download</button>
+          </div>
+        </form>
+      </dialog>
+    </section>
+    <section id="cloud-vault" hidden aria-labelledby="cloud-vault-heading">
+      <h3 class="connected-panel-title" id="cloud-vault-heading" tabindex="-1">Cloud Vault</h3>
+      <div class="connected-columns">
+        <div class="connected-card">
+          <h4>Upload to Vault</h4>
+          <form id="vault-upload">
+            <label>Category <select name="kind"><option value="package">AESX package</option><option value="experiment">Experiment export</option><option value="progress">Lesson progress export</option></select></label>
+            <label>File <input name="file" type="file" required></label>
+            <label id="vault-password-field" hidden>Passphrase <input name="password" type="password" maxlength="1024" autocomplete="off" disabled></label>
+            <label id="vault-revision-field" hidden>Save as <select name="record"><option value="">New record</option></select></label>
+            <button class="primary" type="submit">Upload to Vault</button>
+            <div id="vault-upload-permission" hidden>
+              <p>Enable this category before uploading.</p>
+              <button id="vault-upload-settings" class="secondary" type="button">Open preferences</button>
+            </div>
+          </form>
+          <div id="conflict" hidden></div>
+        </div>
+        <div class="connected-card">
+          <div class="connected-card-heading"><h4 id="vault-records-heading">Vault records</h4><button id="refresh-vault" class="text-button" type="button">Refresh</button></div>
+          <div id="vault-usage" class="connected-usage" hidden>
+            <span>Account storage</span><span id="storage"></span>
+            <progress id="vault-meter" aria-label="Account storage used" value="0" max="1"></progress>
+          </div>
+          <p id="records-empty" class="connected-empty" role="status">Loading records…</p>
+          <ul id="records" class="connected-list" aria-labelledby="vault-records-heading"></ul>
+        </div>
+      </div>
+      <details id="workshop-sync-panel" class="connected-card connected-disclosure">
+        <summary>Workshop sync</summary>
+        <p>Enable sync categories in Account. Use the same passphrase on each device.</p>
+        <form id="workshop-unlock">
+          <label>Workshop sync passphrase <input name="secret" type="password" minlength="12" maxlength="1024" autocomplete="off" required></label>
+          <button class="primary" type="submit">Unlock Workshop sync</button>
+        </form>
+        <p id="workshop-connection" role="status"></p>
+        <button id="workshop-lock" class="secondary" type="button" hidden>Pause and lock Workshop sync</button>
+        <ul id="workshop-states" class="connected-list"></ul>
+      </details>
+    </section>
+    <section id="shares" hidden aria-labelledby="shares-heading">
+      <h3 class="connected-panel-title" id="shares-heading" tabindex="-1">Secure Links</h3>
+      <div class="connected-columns">
+        <div class="connected-card">
+          <h4>Create a link</h4>
+          <div id="protect-share" hidden class="connected-inline">
+            <p id="protect-share-state" role="status">Preparing the selected package…</p>
+            <button id="protect-share-discard" class="text-button" type="button">Remove</button>
+          </div>
+          <form id="link-create">
+            <label id="link-file-field">AESX package <input type="file" name="file" accept=".aesx" required></label>
+            <div class="connected-form-pair">
+              <label>Expires in (hours) <input type="number" name="hours" min="1" required></label>
+              <label>Download limit <input type="number" name="requests" min="1" max="100" placeholder="Unlimited"></label>
+            </div>
+            <button class="primary" type="submit">Create retrieval link</button>
+          </form>
+          <div id="share-result" class="connected-result" hidden>
+            <label for="share-url">Share link</label>
+            <div class="connected-copy">
+              <input id="share-url" type="url" readonly>
+              <button id="copy-share-link" class="secondary" type="button">Copy link</button>
+            </div>
+            <p>Send the password or key separately.</p>
+            <p id="copy-share-status" role="status"></p>
+          </div>
+        </div>
+        <div class="connected-card">
+          <div class="connected-card-heading"><h4 id="links-heading">My links</h4><button id="refresh-links" class="text-button" type="button">Refresh</button></div>
+          <p id="links-empty" class="connected-empty" role="status">Loading links…</p>
+          <ul id="links" class="connected-list" aria-labelledby="links-heading"></ul>
+        </div>
+      </div>
+    </section>
+    <section id="account" hidden aria-labelledby="account-heading">
+      <h3 class="connected-panel-title" id="account-heading" tabindex="-1">Account</h3>
+      <div class="connected-columns connected-account">
+        <div class="connected-card">
+          <div class="connected-card-heading"><h4 id="sessions-heading">Sessions</h4><button id="refresh-devices" class="text-button" type="button">Refresh</button></div>
+          <ul id="devices" class="connected-list" aria-labelledby="sessions-heading"></ul>
+          <div class="actions">
+            <button id="logout" class="secondary" type="button">Sign out</button>
+            <button id="revoke-others" class="text-button" type="button" hidden>Revoke other sessions</button>
+          </div>
+        </div>
+        <details id="account-preferences" class="connected-card connected-disclosure">
+          <summary>Preferences</summary>
+          <fieldset>
+            <legend>Uploads &amp; sync</legend>
+            <label><input type="checkbox" data-sync="package"> AESX package uploads</label>
+            <label><input type="checkbox" data-sync="experiment"> Playground experiments</label>
+            <label><input type="checkbox" data-sync="progress"> Academy progress</label>
+            <label><input type="checkbox" data-sync="preferences"> Workshop appearance</label>
+          </fieldset>
+          <fieldset>
+            <legend>Notifications</legend>
+            <label><input id="notifications" type="checkbox"> In-app activity</label>
+            <div id="notice-types">
+              <label><input type="checkbox" data-notice="link"> Secure Link activity</label>
+              <label><input type="checkbox" data-notice="sync"> Sync conflicts</label>
+            </div>
+          </fieldset>
+        </details>
+      </div>
+      <details class="connected-card connected-disclosure">
+        <summary>Activity</summary>
+        <p id="activity-empty" class="connected-empty">No recent activity.</p>
+        <ul id="activity" class="connected-list"></ul>
+        <button id="clear-activity" class="text-button" type="button" hidden>Clear activity</button>
+      </details>
+      <details class="connected-card connected-disclosure connected-danger">
+        <summary>Data &amp; account</summary>
+        <div class="actions">
+          <button id="export-account" class="secondary" type="button">Export account metadata</button>
+          <button id="clear-cloud" class="secondary danger-text" type="button">Delete hosted data</button>
+        </div>
+        <form id="delete-account">
+          <p>Deleting your account also removes your hosted data and revokes all sessions.</p>
+          <label>Confirm your GitHub username <input name="confirmation" required autocomplete="off"></label>
+          <button class="secondary danger-text" type="submit">Delete my account</button>
+        </form>
+      </details>
+    </section>
+  </div>
+</section>
+</main><footer><a href="/">✳ HEXFIELD</a><a href="/help">Help ↗</a></footer><script type="module" src="/src/app.js"></script><script type="module" src="/src/protect-preview.js"></script></body></html>

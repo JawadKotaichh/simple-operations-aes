@@ -36,7 +36,7 @@ export function setupProtectShare(getClient, storage, showPage, workshopOrigin) 
     inspectPackage(packageText);
     staged = { mode, packageText };
     transfer.hidden = false;
-    hint.textContent = 'Package selected in Protect. Choose link options below and confirm creation.';
+    hint.textContent = 'Package selected in Protect.';
     storage.stageLink(packageText, clear);
     show();
   }
@@ -72,7 +72,7 @@ export function setupProtectShare(getClient, storage, showPage, workshopOrigin) 
       } catch { /* Reject unsupported packages. */ }
     } else if (data?.to === tab && data.action === 'received' && handoff?.nonce === data.nonce && handoff.peer === data.from) {
       clear();
-      byId('status').textContent = 'Package moved. Return to your signed-in connected tab to review it.';
+      byId('connected-status').textContent = 'Package moved. Return to your signed-in connected tab to review it.';
     }
   });
   click('protect-share-transfer', async () => {

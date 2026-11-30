@@ -1,5 +1,5 @@
 import { buildPackage, encodeBoundedText, generateAccessKey, inspectPackagePrefix, MAX_FILE_BYTES, MAX_HEADER_PREFIX_BYTES, MAX_PACKAGE_BYTES, openPackage, validateAccessSecret } from './aesx-draft.js';
-import { PACKAGE_CHANNEL, PILOT_ORIGIN, VAULT_CHANNEL, WORKSHOP_ORIGIN } from './workshop-sync.js';
+import { PACKAGE_CHANNEL, PILOT_ORIGIN, WORKSHOP_ORIGIN } from './workshop-sync.js';
 import { navigateTo } from './navigation.js';
 
 const get = id => document.getElementById(id);
@@ -62,16 +62,7 @@ for (const button of document.querySelectorAll('[data-content]')) button.addEven
   get('protect-kind').dispatchEvent(new Event('change', { bubbles: true }));
 });
 
-get('connect-sharing').addEventListener('click', () => {
-  get('connect-workshop-sync').click();
-  get('sharing-status').textContent = 'Connect in the workspace to enable sharing.';
-});
-window.addEventListener('hexfield:connection', event => {
-  const connected = event.detail === true;
-  get('connected-sharing').hidden = !connected;
-  get('connect-sharing').hidden = connected;
-  get('sharing-status').textContent = '';
-});
+get('connected-sharing').hidden = !PILOT_ORIGIN;
 
 async function showPublicMetadata(file) {
   const run = ++metadataRun;
@@ -117,7 +108,6 @@ function clearSenderOutput() {
   get('generated-secret').textContent = '';
   protectedResult.hidden = true;
   get('save-file-status').textContent = '';
-  get('sharing-status').textContent = '';
   senderStatus.textContent = '';
 }
 
@@ -497,7 +487,7 @@ get('package-link').addEventListener('click', () => {
     return;
   }
   const run = senderRun;
-  const peer = window.open(PILOT_ORIGIN + '/#protect-link', '_blank');
+  const peer = window.open(PILOT_ORIGIN + '/connected#protect-link', '_blank');
   if (!peer) {
     senderStatus.textContent = 'Allow the connected workspace to open in a new tab.';
     return;
@@ -684,21 +674,24 @@ async function vaultOperation(mode, perform, storeName = 'packages') {
 const vaultList = get('vault-list');
 const vaultStatus = get('vault-status');
 let vaultEntries = [];
-const embeddedWorkshop = PILOT_ORIGIN === location.origin && window.parent !== window;
+const connectedWorkshop = PILOT_ORIGIN === location.origin;
 
 async function copyVaultRecord(entry) {
   const stored = await vaultOperation('readonly', store => store.get(entry.id));
   if (!stored) throw new Error('This package no longer exists in the Vault.');
+  const identity = await fetch('/api/session', { signal: AbortSignal.timeout(5000) });
+  if (!identity.ok) throw new Error('Connected is unavailable.');
+  const session = await identity.json();
+  if (!session) throw new Error('Sign in to Connected before copying to Cloud Vault.');
+  const preferences = JSON.parse(localStorage.getItem('hexfield.pilot.preferences.' + session.accountId));
+  if (!preferences?.sync?.package) throw new Error('Enable AESX package uploads in Connected → Account.');
   const blob = stored.encrypted instanceof Blob ? stored.encrypted : new Blob([stored.encrypted]);
-  const { port1, port2 } = new MessageChannel();
-  let timer;
-  try {
-    return await new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('The upload did not finish. Check Cloud Vault before retrying.')), 30_000);
-      port1.onmessage = ({ data }) => resolve(data);
-      window.parent.postMessage({ channel: VAULT_CHANNEL, blob }, location.origin, [port2]);
-    });
-  } finally { clearTimeout(timer); port1.close(); }
+  const response = await fetch('/api/vault?kind=package', {
+    method: 'POST', body: blob, signal: AbortSignal.timeout(30_000),
+    headers: { 'Content-Type': 'application/octet-stream', 'X-HEXFIELD-SESSION': session.id },
+  });
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? 'Could not copy to Cloud Vault.');
+  return 'Encrypted package copied to Cloud Vault.';
 }
 
 function renderVault() {
@@ -842,7 +835,7 @@ function renderVault() {
       }
     });
     item.append(title, open, exportButton, rename, remove);
-    if (embeddedWorkshop) {
+    if (connectedWorkshop) {
       const copy = document.createElement('button');
       copy.type = 'button';
       copy.className = 'secondary';

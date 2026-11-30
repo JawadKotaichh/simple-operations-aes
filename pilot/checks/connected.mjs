@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { workshopValue } from '../../src/workshop-sync.js';
 import { createPilotServer } from '../server.mjs';
-import { openStore, RequestError } from '../store.mjs';
+import { createGithubSignIn } from '../github.mjs';
+import { openStore } from '../store.mjs';
 import { loadPolicy } from '../policy.mjs';
 
 const owner = '@alice:hexfield.local';
@@ -51,101 +52,82 @@ async function local(server) {
 
 const shutdown = server => new Promise(resolve => server.close(resolve));
 
-test('Registration defaults to invitations, validates inputs and completes the Synapse token stage', async () => {
-  const store = openStore(':memory:', loadPolicy({}));
-  let bodies = [];
-  const upstream = createServer(async (request, response) => {
-    const chunks = [];
-    for await (const chunk of request) chunks.push(chunk);
-    const input = JSON.parse(Buffer.concat(chunks));
-    bodies.push(input);
-    if (!input.auth) response.writeHead(401).end(JSON.stringify({ session: 'fixture', flows: [{ stages: ['m.login.registration_token'] }] }));
-    else response.writeHead(input.auth.token === 'valid' ? 200 : 403).end(JSON.stringify({ user_id: owner }));
-  });
-  const upstreamURL = await local(upstream);
-  const gateway = createPilotServer({ store, policy: loadPolicy({}), upstream: upstreamURL });
+test('GitHub OAuth checks state and PKCE and enrolls revocable local sessions', async () => {
+  const policy = { ...loadPolicy({}), maxDevices: 2 };
+  const store = openStore(':memory:', policy);
+  let challenge;
+  let profile = { id: 123, login: 'alice' };
+  let exchanges = 0;
+  const github = createGithubSignIn({ clientId: 'fixture-client', clientSecret: 'fixture-secret', async request(url, options) {
+    if (url === 'https://github.com/login/oauth/access_token') {
+      exchanges += 1;
+      assert.equal(options.body.get('client_secret'), 'fixture-secret');
+      assert.equal(createHash('sha256').update(options.body.get('code_verifier')).digest('base64url'), challenge);
+      return Response.json({ access_token: 'fixture-provider-token' });
+    }
+    assert.equal(url, 'https://api.github.com/user');
+    assert.equal(options.headers.Authorization, 'Bearer fixture-provider-token');
+    return Response.json(profile);
+  } });
+  const gateway = createPilotServer({ store, policy, github });
   const origin = await local(gateway);
-  const register = (input, path = '/api/register') => fetch(new URL(path, origin), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
-  });
-  const input = { username: 'alice', password: 'synthetic-password', invitation: 'valid' };
+  const call = (path, options) => fetch(new URL(path, origin), { redirect: 'manual', ...options });
+  async function begin() {
+    const response = await call('/auth/github?from=workshop');
+    assert.equal(response.status, 302);
+    const authorization = new URL(response.headers.get('Location'));
+    assert.equal(authorization.origin, 'https://github.com');
+    assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
+    assert.equal(authorization.searchParams.get('scope'), '');
+    assert.equal(authorization.searchParams.get('redirect_uri'), new URL('/auth/github/callback', origin).href);
+    challenge = authorization.searchParams.get('code_challenge');
+    const raw = response.headers.get('Set-Cookie');
+    assert.match(raw, /HttpOnly; SameSite=Lax; Max-Age=600/);
+    return { state: authorization.searchParams.get('state'), cookie: raw.split(';')[0] };
+  }
+  function callback(flow, state = flow.state) {
+    return call('/auth/github/callback?' + new URLSearchParams({ code: 'fixture-code', state }), {
+      headers: { Cookie: flow.cookie, 'Sec-Fetch-Site': 'cross-site' },
+    });
+  }
+  async function signIn() {
+    const response = await callback(await begin());
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get('Location'), '/connected#workshop');
+    const cookies = response.headers.getSetCookie();
+    assert.match(cookies[1], /HttpOnly; SameSite=Lax/);
+    assert.doesNotMatch(cookies[1], /fixture-provider-token/);
+    const cookie = cookies[1].split(';')[0];
+    const session = await (await call('/api/session', { headers: { Cookie: cookie } })).json();
+    return { session, headers: { Cookie: cookie, 'X-HEXFIELD-SESSION': session.id } };
+  }
   try {
-    assert.equal((await register(input, '/_matrix/client/v3/register')).status, 403);
-    assert.equal((await register(input, '/_matrix/client/v3/%72egister')).status, 400);
-    assert.equal((await register({ ...input, username: 'idp_reserved' })).status, 400);
-    assert.equal((await register({ ...input, invitation: '' })).status, 400);
-    assert.equal(bodies.length, 0);
-    assert.equal((await register({ ...input, invitation: 'invalid' })).status, 403);
-    bodies = [];
-    const result = await register(input);
-    assert.equal(result.status, 201);
-    assert.deepEqual(await result.json(), { username: 'alice' });
-    assert.equal(bodies[0].inhibit_login, true);
-    assert.deepEqual(bodies[1].auth, { type: 'm.login.registration_token', session: 'fixture', token: 'valid' });
-    assert.equal(bodies[1].admin, undefined);
-  } finally { await shutdown(gateway); await shutdown(upstream); await store.close(); }
-});
-
-test('OIDC gateway preserves provider cookies and denies unapproved redirects', async () => {
-  const store = openStore(':memory:', loadPolicy({}));
-  let providerRedirect = 'https://provider.example.invalid/authorize';
-  const issuer = new URL('https://provider.example.invalid');
-  const upstream = createServer((_request, response) => response.writeHead(302, {
-    Location: providerRedirect, 'Set-Cookie': 'oidc_session=opaque; HttpOnly; Secure; SameSite=None',
-  }).end());
-  const address = await local(upstream);
-  const gateway = createPilotServer({ store, policy: loadPolicy({}), upstream: address, issuer,
-    authenticate: async () => { throw new RequestError(401, 'Sign in.'); },
-  });
-  const origin = await local(gateway);
-  const endpoint = new URL('/_matrix/client/v3/login/sso/redirect/oidc-hexfield', origin);
-  try {
-    endpoint.searchParams.set('redirectUrl', 'https://untrusted.example.invalid/');
-    assert.equal((await fetch(endpoint, { redirect: 'manual' })).status, 400);
-    endpoint.searchParams.set('redirectUrl', origin.origin + '/?sso=' + 'a'.repeat(32));
-    const allowed = await fetch(endpoint, { redirect: 'manual' });
-    assert.equal(allowed.status, 302);
-    assert.equal(allowed.headers.get('location'), providerRedirect);
-    assert.ok(allowed.headers.get('set-cookie').includes('HttpOnly'));
-    providerRedirect = 'https://other.example.invalid/';
-    assert.equal((await fetch(endpoint, { redirect: 'manual' })).status, 502);
+    assert.equal((await call('/lab')).status, 200);
+    assert.equal((await call('/connected')).status, 200);
+    assert.equal((await call('/_matrix/client/versions')).status, 404);
+    const bad = await callback(await begin(), 'wrong-state');
+    assert.equal(bad.headers.get('Location'), '/connected?login=failed');
+    assert.equal(exchanges, 0);
+    assert.equal(await (await call('/api/session')).json(), null);
+    const first = await signIn();
+    profile = { ...profile, login: 'alice-renamed' };
+    const second = await signIn();
+    assert.equal(first.session.accountId, second.session.accountId);
+    assert.notEqual(first.session.id, second.session.id);
+    assert.equal(second.session.login, 'alice-renamed');
+    assert.equal((await callback(await begin())).headers.get('Location'), '/connected?login=limit');
+    assert.equal((await call('/api/files', { headers: { ...first.headers, 'X-HEXFIELD-SESSION': second.session.id } })).status, 401);
+    assert.equal((await call('/api/sessions', { headers: second.headers })).status, 200);
+    assert.equal((await call('/api/sessions/others', { method: 'DELETE', headers: { ...second.headers, Origin: 'https://example.invalid' } })).status, 403);
+    assert.equal((await call('/api/sessions/others', { method: 'DELETE', headers: second.headers })).status, 204);
+    assert.equal((await call('/api/files', { headers: first.headers })).status, 401);
+    await store.write(second.session.accountId, { kind: 'package', payload: bytes });
+    assert.equal((await call('/api/account', { method: 'DELETE', headers: second.headers })).status, 204);
+    assert.equal((await call('/api/files', { headers: second.headers })).status, 401);
+    assert.equal(await store.usage(second.session.accountId), 0);
+    assert.notEqual((await signIn()).session.accountId, second.session.accountId);
   } finally {
     await shutdown(gateway);
-    await shutdown(upstream);
     await store.close();
   }
-});
-
-test('The gateway forwards account routes and rejects unrelated Matrix endpoints', async () => {
-  const policy = loadPolicy({});
-  const store = openStore(':memory:', policy);
-  const forwarded = [];
-  const upstream = createServer((request, response) => {
-    forwarded.push(request.method + ' ' + request.url);
-    response.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
-  });
-  const upstreamURL = await local(upstream);
-  const gateway = createPilotServer({ store, policy, upstream: upstreamURL });
-  const origin = await local(gateway);
-  try {
-    const request = (path, method = 'GET') => fetch(new URL(path, origin), {
-      method, headers: { Authorization: 'Bearer synthetic' },
-    });
-    assert.equal((await request('/_matrix/client/versions')).status, 200);
-    assert.equal((await request('/_matrix/client/v3/login', 'POST')).status, 200);
-    assert.equal((await request('/_matrix/client/v3/devices/TEST', 'DELETE')).status, 200);
-    const unavailable = [
-      ['/_matrix/client/v3/sync', 'GET'],
-      ['/_matrix/client/v3/createRoom', 'POST'],
-      ['/_matrix/client/v3/room_keys/version', 'GET'],
-      ['/_matrix/media/v3/upload', 'POST'],
-      ['/_matrix/federation/v1/version', 'GET'],
-      ['/api/push', 'GET'],
-      ['/push-worker.js', 'GET'],
-    ];
-    for (const [path, method] of unavailable) assert.equal((await request(path, method)).status, 404, path);
-    assert.deepEqual(forwarded, [
-      'GET /_matrix/client/versions', 'POST /_matrix/client/v3/login', 'DELETE /_matrix/client/v3/devices/TEST',
-    ]);
-  } finally { await shutdown(gateway); await shutdown(upstream); await store.close(); }
 });

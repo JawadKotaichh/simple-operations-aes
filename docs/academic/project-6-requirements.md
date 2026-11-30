@@ -1,15 +1,18 @@
-# Project 6 acceptance
+# Project 6 requirements and evidence
 
-The Project 6 paragraph was extracted from the supplied course PDF on 2026-11-23 and matches the handoff.
+EECE 455/632 Project 6 is **Simple-Operations AES**. The course brief calls for a user-friendly educational GUI with AES-128 lookup tables, hexadecimal input, separate round and key-expansion results, and 4×4 hexadecimal byte matrices.
 
-| Requirement | Verified evidence |
+| Requirement | Implementation and verification |
 | --- | --- |
-| ACAD-01 · AES-128 using lookup tables | Literal tables in `src/aes.js` and exhaustive table/arithmetic tests |
-| ACAD-02 · Hexadecimal message and key | Strict parser tests and browser inputs, including correction after an invalid message |
-| ACAD-03 · Each round shown separately | Browser selects all 11 results; independent arithmetic tests compare every round for 20 input pairs |
-| ACAD-04 · Each expanded key shown separately | Browser selects all 11 keys and expands 44 words; independent tests compare all words across 20 keys |
-| ACAD-05 · 4×4 hexadecimal byte matrices | Browser verifies every standard-vector cell in all 22 matrices; unit tests verify column-major conversion |
-| ACAD-06 · Actual computation | Two known-answer vectors and 400 OpenSSL comparisons, split evenly between random and deterministic inputs |
-| ACAD-07 · Independent verification | Live Web Crypto comparison, deliberate mismatch detection test, and independent Node and arithmetic tests |
+| AES-128 using lookup tables | SubBytes and SubWord index the 256-entry S-box. MixColumns uses precomputed multiplication-by-`02` and multiplication-by-`03` tables with byte XOR. Tests check the table entries against independent finite-field arithmetic. [AES source](../../src/aes.js) |
+| Hexadecimal message and key | AES Lab accepts exactly 32 hex digits for each 128-bit input. Parser and browser tests cover invalid input. [Lab markup](../../index.html) |
+| Separate round results | The Lab can select initial AddRoundKey and rounds 1–10 and inspect each operation. Independent arithmetic tests compare all round states for 20 message/key pairs. [AES tests](../../test/aes.test.js) |
+| Separate key expansion | The key selector shows K0–K10 independently of the data state. The expanded-words view shows 44 words and their derivation. Tests check the published FIPS 197 round keys and an independent schedule. [AES tests](../../test/aes.test.js) |
+| 4×4 hexadecimal byte matrices | The Lab renders the operation states and round keys as labeled matrices in AES column-major order. Browser tests exercise all rounds and keys, and unit tests verify the byte-to-matrix mapping. [Browser checks](../../scripts/workshop-browser.mjs) |
+| Educational GUI | AES Lab provides guided walkthroughs and playback. Academy provides computed examples and practice. The academic demo runs without an account. [Evaluator guide](evaluator-guide.md) |
 
-P0 academic acceptance recorded on 2026-11-23. See the evaluator guide and P0 release record for commands and evidence.
+## Lookup-table strategy
+
+HEXFIELD follows the byte-oriented implementation in the course lecture. ShiftRows uses byte indexing, AddRoundKey uses XOR, and the data flow keeps the individual operation states available for inspection. The lecture also describes a 32-bit optimization using four combined tables, T0–T3. The Project 6 brief specifies lookup tables without specifying a table layout.
+
+Independent verification includes known-answer ciphertexts, randomized and seeded AES-128 comparisons against Node/OpenSSL, and a separate arithmetic implementation for intermediate states. [Tests and current results](../../TEST_RESULTS.md)

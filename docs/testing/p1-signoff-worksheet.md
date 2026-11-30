@@ -1,6 +1,6 @@
 # P1 acceptance worksheet
 
-The Windows desktop runs are recorded in the [local release report](../releases/p1-preview.md). Use this worksheet for the physical mobile and novice checks, including keyboard navigation. Use shell v36 and the same local build for each participant. Record any fix and retest against the new build.
+The historical Windows desktop runs are recorded in the [local release report](../releases/p1-preview.md). Use this worksheet for physical mobile and novice checks, including keyboard navigation. Record the commit and use the same build for each participant. Record any fix and retest with the updated build.
 
 ## What to arrange
 
@@ -12,11 +12,11 @@ The development server is Windows loopback. For a phone, arrange a private, brow
 
 ## Physical mobile run
 
-Extract the [synthetic fixture pack](../../dist/HEXFIELD-P1-device-fixtures.zip). Its README contains the disposable public key and its SHA256SUMS file contains the expected payload hashes. Use separate generated or disposable secrets for your own round trips.
+Run `node scripts/p1-device-fixtures.mjs` from the repository root to generate synthetic fixtures in `dist/p1-device-fixtures/`. The generated README contains the disposable public key and `SHA256SUMS.txt` contains the expected payload hashes. [Fixture generator](../../scripts/p1-device-fixtures.mjs)
 
 | Case | Do this | Pass condition |
 | --- | --- | --- |
-| M1 Layout and input | Visit Lab, Academy, Playground, Protect, Receive, Key Center, Vault and Help in portrait and landscape. Tap matrix cells, open More, rotate and enter hex with the on-screen keyboard. | Controls and feedback stay readable and reachable. The whole page never needs horizontal scrolling. |
+| M1 Layout and input | Visit Lab, Academy, Playground, Encrypt & Open, Keys, Saved files and Help in portrait and landscape. Tap matrix cells, open More, rotate and enter hex with the on-screen keyboard. | Controls and feedback stay readable and reachable. The whole page never needs horizontal scrolling. |
 | M2 Cached guest use | Wait for offline readiness, go offline, reload and repeat a trace, an Academy task, a comparison and one Protect–Receive round trip. | All four still work. Note whether reconnecting recovers the connectivity state. |
 | M3 Small round trips | Encrypt the small text and binary samples and the empty file. Cover the generated key, manual key and password modes across text, single file, combined bundle and separate downloads. | Receive opens the packages with the matching secret and the original filenames and bytes match. |
 | M4 Limits and memory | Open another tab or app as you would normally to exercise a busy device. Test the 1 MiB file, then the 25 MiB file and the five-entry 25 MiB bundle. Try the one-byte-oversized sample. Repeat a boundary case once. | Valid cases restore the exact bytes, the oversized file is refused, and any slowdown, crash or reload is recorded. Stop if the device becomes unstable. |
@@ -32,13 +32,13 @@ Record tester label, device, RAM, OS, browser version, build, Wi-Fi/offline stat
 
 ## Novice and keyboard runs
 
-Give a novice the seven tasks in the usability protocol. Let them find the controls, make a mistake, and recover on their own. Measure success, time, first point of confusion, assistance and their own words about what they expected. Use the public Showcase example and synthetic files. [Usability protocol](novice-usability-protocol.md).
+Give a novice the seven tasks in the usability protocol. Let them find the controls, make a mistake, and recover on their own. Measure success, time, first point of confusion, assistance and their own words about what they expected. Use the public AES Lab example and synthetic files. [Usability protocol](novice-usability-protocol.md)
 
 If a participant uses Narrator and wants a textual record, they can use **Narrator + Alt + X** for Speech Recap with audio muted. This is optional. [Microsoft Narrator commands](https://support.microsoft.com/en-us/accessibility/copilot/introduction-to-microsoft-narrator).
 
 For the keyboard check, use Tab, Shift+Tab, Enter, Space and the arrow keys as applicable.
 
-1. Open Search, go to Lab, navigate the matrix and select another byte. Record whether the selected row, column, value and operation are clear, and where focus goes after returning from Academy.
+1. Open **Lab** from the navigation, use the arrow keys on the output matrix, and select another byte. Record whether the selected row, column, value and operation are clear, and where focus goes after returning from Academy.
 2. Enter invalid hex and a wrong Academy answer. Record which field receives focus, and whether the hint, correction and updated result are understandable.
 3. Open a synthetic package with a wrong key, then the matching key. Record the displayed failure and success feedback, whether restored downloads or preview can be found, and where focus lands.
 4. Open and dismiss the tool dialog, then use mobile More if testing on a phone. Record focus return and any unlabeled or unreachable control.

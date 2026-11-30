@@ -1,18 +1,18 @@
 # Engineering decisions
 
-- Use GitHub Pages for the static Workshop and a native Linux gateway and Synapse behind Caddy. Keep SQLite for development and independent PostgreSQL databases in production.
-- Use Synapse invitation tokens by default. Public password registration require deployment configuration. Link OIDC accounts explicitly when invitation-only mode is active.
+- Use GitHub Pages for the static Workshop. The full app serves Workshop and Connected from the same Node server and page shell. Caddy provides HTTPS on the hosted setup.
+- Use GitHub OAuth to identify users. SQLite stores HEXFIELD accounts, revocable sessions, encrypted files, Vault revisions and Secure Links. Development and deployment both use one database file.
 - Keep AESX v1. Read file bundles sequentially and validate v1 on representative low-memory devices before raising limits or specifying a new format.
 
 - Vault and protected-key bulk removal targets the IDs known to the confirming tab, including Vault entries hidden by filters; records subsequently saved elsewhere are preserved. A refresh failure after a committed mutation is reported separately from transaction failure.
 
 - The static Workshop is public. A production Connected deployment, purchases and domain changes require separate approval.
 - Track engineering verification separately from physical-device usability, independent security and AESX compatibility acceptance.
-- The local Matrix pilot's approved provisional limits are configurable: 5 enrolled devices per account, 30-day Vault revision retention, 250 MiB per account, 24-hour default and 7-day maximum sharing-link lifetime, and 7-day minimal share-access record retention. Tests verify quota enforcement and retention.
+- Connected defaults to five sessions per account, a 30-day Vault revision retention window, a 250 MiB ciphertext quota, and a 24-hour default and seven-day maximum link lifetime. Share access timestamps are retained for seven days. The deployment can configure these limits.
 
-- Academic AES is table-driven and isolated from practical encryption. Practical preview uses Web Crypto; see docs/decisions/aesx-v1-proposal.md.
+- Academic AES uses byte-oriented lookup tables and preserves each operation state for teaching. AESX uses Web Crypto for practical encryption. [AES requirements](docs/academic/project-6-requirements.md) · [AESX proposal](docs/decisions/aesx-v1-proposal.md)
 - AESX v1 is approved for local validation. The writer emits canonical headers and the reader accepts equivalent field order/whitespace with duplicate and unsupported field rejection. Password work and file limits remain provisional pending acceptance evidence.
-- Connected uses private Synapse 1.166.0 for authentication and device sessions.
+- File Storage derives its encryption input locally from the stable account ID and a password per file. The server stores the encrypted contents and listing metadata.
 - Recovery is via a trusted device or user-held secret. Public deployment, spending and production claims need separate user approval.
 - Current implementation uses Node and browser JavaScript. Its baseline and security boundaries are described under docs/decisions.
 - Protected Key Center storage uses the provisional password AESX profile with an independently random content key and is explicit opt-in. The key label remains visible locally. Password or all recovery copies lost means the protected key cannot be recovered.

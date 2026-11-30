@@ -7,6 +7,7 @@ const pages = new Map([
   ['/saved', { name: 'Saved files', section: 'saved' }],
   ['/keys', { name: 'Keys', section: 'keys' }],
   ['/help', { name: 'Help', section: 'about' }],
+  ['/connected', { name: 'Connected', section: 'connected' }],
 ]);
 const aliases = new Map([['/index.html', '/'], ['/showcase', '/lab'], ['/explore', '/lab']]);
 export const appPagePaths = [...pages.keys(), ...aliases.keys()];
@@ -47,7 +48,7 @@ function showPage({ focus = false, focusTarget } = {}) {
     history.replaceState(history.state, '', hostedPath(path) + location.search + location.hash);
   }
 
-  for (const section of document.querySelectorAll('[data-page]')) {
+  for (const section of document.querySelectorAll('main > section[data-page]')) {
     section.classList.toggle('active-page', section.dataset.page === path);
   }
   document.title = path === '/' ? 'HEXFIELD' : page.name + ' · HEXFIELD';

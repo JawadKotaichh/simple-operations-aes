@@ -1,7 +1,8 @@
 # HEXFIELD release checklist
 
-- [x] Publish the static Workshop on GitHub Pages and verify the production base path, routes and service worker. [Baseline deployment](https://github.com/JawadKotaichh/simple-operations-aes/actions/runs/46306260511)
-- [x] Exercise the native Connected backend using PostgreSQL and Synapse, including account lifecycle and isolated restoration. [Test evidence](TEST_RESULTS.md)
-- [ ] Validate Android, iOS, representative low-memory hardware, manual assistive technology and novice usability. [Acceptance checklists](docs/RELEASE_ACCEPTANCE.md)
-- [ ] Obtain independent AESX and security review, then decide the supported AESX limits.
-- [ ] Validate provider-backed WebAuthn, measure sustained load and rehearse recovery on the selected VPS before opening Connected to users. [Deployment guide](docs/PRODUCTION_DEPLOYMENT.md)
+- [x] Verify the Project 6 AES engine and Lab walkthrough. [Evaluator guide](docs/academic/evaluator-guide.md)
+- [x] Publish the static Workshop on GitHub Pages and verify the baseline subpath, routes and service worker. [Baseline deployment](https://github.com/JawadKotaichh/simple-operations-aes/actions/runs/46306260511)
+- [x] Verify the single-app Connected flow with SQLite accounts, sessions, storage and simulated GitHub replies. [Test results](TEST_RESULTS.md)
+- [ ] Configure and verify a live GitHub OAuth callback on the intended Connected HTTPS origin. [Deployment guide](docs/PRODUCTION_DEPLOYMENT.md)
+- [ ] Complete Android, iOS, constrained-device, manual accessibility and novice usability checks. [Release acceptance](docs/RELEASE_ACCEPTANCE.md)
+- [ ] Complete independent AESX interoperability and security review before making production claims. [Security scope](docs/PRODUCTION_SECURITY.md)

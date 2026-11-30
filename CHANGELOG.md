@@ -1,10 +1,19 @@
 # Changelog
 
 ## Unreleased
+
+- Added AES-128 decryption tracing, animated inverse operations and HEX/ASCII controls to AES Lab.
+- Unified Workshop and Connected on one Node server, port and router. Connected uses GitHub sign-in and one SQLite database for accounts, sessions, storage and sync.
+- Added per-account File Storage with browser encryption and password-unlocked downloads.
+- Refined Connected’s navigation, Vault upload form, Secure Links copying and account controls.
+- Updated the Project 6 evaluator guide, requirements mapping, deployment instructions and verification records.
+
+## Earlier development
+
 - Added GitHub Pages project-path builds and scoped offline cache migration.
 - Read AESX bundle files sequentially and check cancellation between file and cryptographic operations.
 - Added Matrix invitation signup, account password changes, standard reactions and an embedded single-tab Workshop.
-- Added native PostgreSQL storage, media quota reconciliation, Caddy and systemd deployment, and encrypted backup and restore tooling.
+- Added Caddy and systemd deployment.
 - Added a standalone Playground trace, ciphertext report, saved recipe comparison and stage inspection for both executions.
 - Made the Lab matrix and selected-byte explanation work side by side on desktop and stack on mobile.
 - Aligned the Academy module order with the curriculum and added computed Watch matrices and full-round selection.

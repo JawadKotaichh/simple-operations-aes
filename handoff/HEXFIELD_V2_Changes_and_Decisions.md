@@ -1,5 +1,7 @@
 # HEXFIELD V2 — What Changed and What Still Needs Approval
 
+> Historical design handoff. For current setup, features and grading steps, see the [README](../README.md) and [Project 6 evaluator guide](../docs/academic/evaluator-guide.md).
+
 ## Confirmed and locked
 
 - Project 6's exact text now grounds the academic P0 rubric.

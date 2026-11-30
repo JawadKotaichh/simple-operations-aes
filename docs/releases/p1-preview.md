@@ -1,5 +1,7 @@
 # P1 local preview
 
+> Historical release record. For the current build, see the [evaluator guide](../academic/evaluator-guide.md) and [release acceptance](../RELEASE_ACCEPTANCE.md).
+
 The local build includes the P1 learning, experimentation and AESX preview workflows. Full release acceptance requires the remaining device, participant and security review evidence below.
 
 ## Windows sign-off

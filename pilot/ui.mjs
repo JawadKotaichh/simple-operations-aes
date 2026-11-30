@@ -1,5 +1,5 @@
 export const byId = id => document.getElementById(id);
-export const status = value => { byId('status').textContent = value; };
+export const status = value => { byId('connected-status').textContent = value; };
 export const field = (form, name) => form.elements.namedItem(name);
 export const date = value => new Date(value).toLocaleString();
 
@@ -28,7 +28,7 @@ export async function busy(control, action) {
 }
 
 export function button(text, action) {
-  const control = element('button', text);
+  const control = element('button', text, 'secondary');
   control.type = 'button';
   control.addEventListener('click', () => void busy(control, action));
   return control;

@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 import axe from 'axe-core';
 import { openPackage } from '../src/aesx-draft.js';
 
-const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
+const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: '0', HEXFIELD_DB: ':memory:' }, stdio: ['ignore', 'pipe', 'inherit'] });
 let browser;
 try {
   const [startup] = await once(server.stdout, 'data', { signal: AbortSignal.timeout(8000) });
@@ -15,6 +15,7 @@ try {
   browser = await chromium.launch({ channel: process.env.HEXFIELD_BROWSER_CHANNEL || (process.platform === 'win32' ? 'msedge' : undefined), chromiumSandbox: true });
   const context = await browser.newContext({ viewport: { width: 1484, height: 900 }, acceptDownloads: true });
   const page = await context.newPage();
+  await page.addInitScript({ content: axe.source });
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -224,7 +225,6 @@ try {
   for (const theme of ['dark', 'light']) for (const route of ['/protect', '/protect#receive', '/saved', '/keys']) {
     await page.goto(origin + route);
     await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
-    await page.addScriptTag({ content: axe.source });
     const result = await page.evaluate(() => window.axe.run({ runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } }));
     assert.deepEqual(result.violations.map(violation => ({ id: violation.id, nodes: violation.nodes.map(node => node.target) })), [], `${theme} ${route}`);
   }

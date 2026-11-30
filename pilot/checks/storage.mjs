@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { buildPackage, openPackage } from '../../src/aesx-draft.js';
 import { loadPolicy } from '../policy.mjs';
 import { createPilotServer } from '../server.mjs';
-import { openStore, RequestError } from '../store.mjs';
+import { openStore } from '../store.mjs';
 
 const alice = '@alice:hexfield.local';
 const bob = '@bob:hexfield.local';
@@ -62,23 +62,28 @@ test('hosted links expire, revoke, enforce limits and retain bounded access hist
   }
 });
 
-test('HTTP Vault and sharing enforce account identity and transfer valid ciphertext only', async () => {
+test('HTTP Vault, shares and stored files enforce account identity and transfer valid ciphertext only', async () => {
   const policy = loadPolicy({});
   const store = openStore(':memory:', policy);
-  const server = createPilotServer({ store, policy, authenticate(authorization) {
-    if (authorization === 'Bearer alice') return alice;
-    if (authorization === 'Bearer bob') return bob;
-    throw new RequestError(401, 'Invalid session.');
-  } });
+  const server = createPilotServer({ store, policy });
+  const sessions = {};
+  for (const [githubId, name] of [['1', 'alice'], ['2', 'bob']]) {
+    const cookie = await store.startSession(githubId, name);
+    sessions[name] = { cookie, id: (await store.session(cookie)).id };
+  }
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = 'http://127.0.0.1:' + server.address().port;
-  async function call(path, { token, method = 'GET', payload, revision, origin } = {}) {
+  async function call(path, { token, method = 'GET', payload, revision, origin, fileName } = {}) {
     const headers = new Headers();
-    if (token) headers.set('Authorization', 'Bearer ' + token);
+    if (token) {
+      headers.set('Cookie', 'hexfield=' + (sessions[token]?.cookie ?? 'invalid'));
+      headers.set('X-HEXFIELD-SESSION', sessions[token]?.id ?? 'invalid');
+    }
     if (payload !== undefined) headers.set('Content-Type', 'application/octet-stream');
     if (revision !== undefined) headers.set('If-Match', revision);
     if (origin) headers.set('Origin', origin);
+    if (fileName !== undefined) headers.set('X-File-Name', encodeURIComponent(fileName));
     return fetch(address + path, { headers, method, body: payload });
   }
   try {
@@ -119,8 +124,33 @@ test('HTTP Vault and sharing enforce account identity and transfer valid ciphert
     assert.equal(await redemptions.find(response => response.ok).text(), payload);
     assert.equal((await call('/api/links/' + share.id + '/history', { token: 'bob' })).status, 404);
     assert.equal((await call('/api/links/' + share.id + '/history', { token: 'alice', method: 'DELETE' })).status, 200);
+
+    const fileName = 'résumé.pdf';
+    const filePayload = await buildPackage([{ name: fileName, type: 'file', bytes: encode(marker) }], { mode: 'password', secret });
+    const saveFile = (body, name = fileName) => call('/api/files', { token: 'alice', method: 'POST', payload: body, fileName: name });
+    assert.equal((await saveFile(marker)).status, 400);
+    assert.equal((await saveFile(payload)).status, 400);
+    assert.equal((await saveFile(filePayload, '../private.txt')).status, 400);
+    const fileResponse = await saveFile(filePayload);
+    assert.equal(fileResponse.status, 201);
+    const file = await fileResponse.json();
+    assert.equal(file.name, fileName);
+    const filePath = '/api/files/' + file.id;
+    assert.equal((await call('/api/files')).status, 401);
+    assert.deepEqual(await (await call('/api/files', { token: 'alice' })).json(), [file]);
+    assert.deepEqual(await (await call('/api/files', { token: 'bob' })).json(), []);
+    assert.equal((await call(filePath, { token: 'bob' })).status, 404);
+    assert.equal((await call(filePath, { token: 'bob', method: 'DELETE' })).status, 404);
+    assert.equal((await call('/api/vault/' + file.id, { token: 'alice' })).status, 404);
+    assert.equal((await call('/api/files/' + record.id, { token: 'alice' })).status, 404);
+    assert.equal(await (await call(filePath, { token: 'alice' })).text(), filePayload);
+    const vault = await (await call('/api/vault', { token: 'alice' })).json();
+    assert.deepEqual(vault.records.map(record => record.kind), ['package']);
+
     assert.equal((await call('/api/data', { token: 'alice', method: 'DELETE' })).status, 204);
     assert.equal((await call(path, { token: 'alice' })).status, 404);
+    assert.equal((await call(filePath, { token: 'alice' })).status, 404);
+    assert.deepEqual(await (await call('/api/files', { token: 'alice' })).json(), []);
   } finally {
     await new Promise(resolve => server.close(resolve));
     await store.close();
