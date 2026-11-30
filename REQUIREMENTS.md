@@ -1,5 +1,9 @@
 # Requirements ledger
 
+- [x] Native deployment assets, Pages build and deployment workflow, PostgreSQL gateway and Synapse configuration, SQLite import and encrypted backup instructions.
+- [x] Invitation registration, standard reactions, embedded encrypted Workshop sync and media inventory reconciliation implementation.
+- [ ] Release sign-off and external provider validation. Review the [current acceptance record](docs/RELEASE_ACCEPTANCE.md).
+
 - [x] P0: course AES engine, trace and key displays, independent verification, evaluator workflow and local release evidence.
 - [x] P1 local implementation: interactive Lab, Academy mastery, Playground, reference verification, AESX preview, Receive, Key Center, Vault and offline workflows.
 - [x] P1 Windows preview acceptance: desktop regression, evaluator walkthrough, keyboard and zoom checks, and local AESX review. See [Windows sign-off](docs/releases/p1-preview.md#windows-sign-off).

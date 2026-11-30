@@ -1,5 +1,20 @@
 # Testing
 
+## Current release commands
+
+- `npm run verify` and `npm run test:browser` for Workshop unit, lint, types, build, accessibility, viewport and offline tests.
+- `node scripts/p1-zoom-audit.mjs` for actual browser zoom. Build with `HEXFIELD_BASE_PATH=/simple-operations-aes/` and run `node scripts/pages-browser.mjs` for subpath navigation and offline reload.
+- `npm --prefix pilot run build` and `npm --prefix pilot test` for Connected build and gateway authorization, media, registration, cookies and push checks.
+- `npm run test:connected-ui` after the Connected build for sign-in validation, account disclosures, responsive panels and accessibility. Authenticated layouts use fixture visibility; real account behavior remains in the `p2-*` suites.
+- `node scripts/p2-registration.mjs`, `node scripts/p2-browser.mjs`, `node scripts/p2-workshop.mjs` and `node scripts/p2-load.mjs` against a local Synapse stack and disposable accounts. See [Connected setup](pilot/README.md) for browser and credential settings.
+- `bash scripts/deploy/test-gateway-restore.sh` on Linux with native PostgreSQL and age for cross-pool concurrency, SQLite import and encrypted restore. See [deployment verification](docs/PRODUCTION_DEPLOYMENT.md) for Caddy and systemd checks.
+- `bash scripts/deploy/test-postgres-stack.sh` for the native browser and full local restore suite, and `bash scripts/deploy/test-federation.sh` for a two-homeserver TLS test. Both need the native Synapse virtual environment.
+- `npm audit --audit-level=high` and `npm --prefix pilot audit --audit-level=high` for the npm dependency trees.
+
+The [mobile](docs/MOBILE_ACCEPTANCE.md), [accessibility](docs/ACCESSIBILITY_ACCEPTANCE.md) and [novice usability](docs/NOVICE_USABILITY_TESTING.md) protocols describe manual evidence to collect.
+
+The browser suite now follows the simplified interface: sequential Academy stages, a single-question challenge, two Playground modes, Encrypt/Open tabs and separate Saved files/Keys routes. Assertions for removed Search, goals, Deep Dive, Recipes and Reference controls have been retired. Historical results below describe earlier interfaces and are not evidence for the current build.
+
 2026-11-23: `npm test` on Node v24.16.0: 3 tests passed, 0 failed. Tests cover strict input, two column-major matrices and all 256 entries of each lookup table against independently calculated field arithmetic. No browser, integration, encryption oracle or accessibility tests have been run. `pdftotext` was unavailable; Python `pypdf` was not installed.
 
 2026-11-23 continued: `npm test` passed 6 tests including FIPS intermediate operations, round 1, K1/K10, known standard and zero vectors, final-round omission and 200 random Node/OpenSSL comparisons. Attempt to open localhost in the in-app browser failed because the automatic origin approval review timed out; no UI, responsive, accessibility or screenshot verification was obtained.

@@ -12,9 +12,10 @@ try {
   await page.goto(origin);
   await page.locator('#login [name=username]').fill(username);
   await page.locator('#login [name=password]').fill(password);
-  await page.getByRole('button', { name: 'Sign in and enroll this browser' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByText('Matrix connected', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Account and privacy' }).click();
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.locator('#account').getByText('Recovery', { exact: true }).click();
   await page.locator('#setup-recovery [name=password]').fill(password);
   await page.getByRole('button', { name: 'Set up encrypted recovery' }).click();
   await page.getByText('Protected recovery configured.', { exact: false }).waitFor();

@@ -2,7 +2,10 @@ export const PILOT_ORIGIN = 'http://127.0.0.1:4174';
 export const WORKSHOP_ORIGIN = 'http://127.0.0.1:4173';
 export const WORKSHOP_CHANNEL = 'hexfield-workshop-v1';
 export const PACKAGE_CHANNEL = 'hexfield-package-v1';
-export const WORKSHOP_CATEGORIES = ['progress', 'experiment'];
+export const VAULT_CHANNEL = 'hexfield-vault-copy-v1';
+export const WORKSHOP_CATEGORIES = ['progress', 'experiment', 'preferences'];
+export const WORKSHOP_KEYS = { progress: 'hexfield-learning-v1', experiment: 'hexfield-public-recipes-v1', preferences: 'hexfield-appearance' };
+const noncePattern = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
 
 const topicCount = 9;
 const bounded = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max;
@@ -12,6 +15,7 @@ const counts = value => Array.from({ length: topicCount }, (_, index) => bounded
 
 export function workshopValue(kind, value) {
   if (value === null) return null;
+  if (kind === 'preferences' && ['dark', 'light'].includes(value)) return value;
   if (kind === 'experiment' && Array.isArray(value)) {
     const recipes = value.filter(recipe => recipe?.fixture === 'fips-197-aes128-v1' &&
       ['message', 'key'].includes(recipe.target) && bounded(recipe.bit, 127)).slice(0, 12);
@@ -35,6 +39,10 @@ export function setupWorkshopBridge(control, connections) {
   let pilot;
   control.addEventListener('click', () => {
     const hint = document.getElementById('workshop-sync-status');
+    if (!PILOT_ORIGIN) {
+      hint.textContent = 'A connected workspace has not been configured for this site.';
+      return;
+    }
     if (location.origin !== WORKSHOP_ORIGIN) {
       hint.textContent = 'Use the workshop at ' + WORKSHOP_ORIGIN + ' to connect.';
       return;
@@ -46,21 +54,24 @@ export function setupWorkshopBridge(control, connections) {
   window.addEventListener('message', event => {
     if (!pilot || event.source !== pilot || event.origin !== PILOT_ORIGIN) return;
     const { channel, nonce, kind, action, value, expected } = event.data ?? {};
-    if (channel !== WORKSHOP_CHANNEL || !WORKSHOP_CATEGORIES.includes(kind) || !/^[a-f\d-]{36}$/.test(nonce ?? '')) return;
+    if (channel !== WORKSHOP_CHANNEL || typeof kind !== 'string' || !Object.hasOwn(connections, kind) ||
+        typeof nonce !== 'string' || !noncePattern.test(nonce)) return;
     const connection = connections[kind];
+    const reply = data => event.source.postMessage({ channel, nonce, ...data }, PILOT_ORIGIN);
     try {
-      const current = workshopValue(kind, JSON.parse(localStorage.getItem(connection.key) ?? 'null'));
+      const stored = localStorage.getItem(connection.key);
+      const current = workshopValue(kind, kind === 'preferences' ? stored : JSON.parse(stored));
       if (action === 'write') {
-        if (JSON.stringify(current) !== expected) throw new Error('Workshop data changed while syncing.');
+        if (JSON.stringify(current) !== expected) { reply({ conflict: true }); return; }
         const next = workshopValue(kind, value);
         if (next === null) localStorage.removeItem(connection.key);
-        else localStorage.setItem(connection.key, JSON.stringify(next));
+        else localStorage.setItem(connection.key, kind === 'preferences' ? next : JSON.stringify(next));
         connection.apply(next);
       } else if (action !== 'read') return;
-      pilot.postMessage({ channel, nonce, value: current }, PILOT_ORIGIN);
+      reply({ value: current });
       window.dispatchEvent(new CustomEvent('hexfield:connection', { detail: true }));
     } catch {
-      pilot.postMessage({ channel, nonce, error: true }, PILOT_ORIGIN);
+      reply({ error: true });
     }
   });
   window.addEventListener('focus', () => {

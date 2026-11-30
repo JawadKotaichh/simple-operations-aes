@@ -26,12 +26,14 @@ async function connection(context, pendingRecipe, progress) {
   const pilot = await popup;
   await pilot.locator('#login [name=username]').fill(user);
   await pilot.locator('#login [name=password]').fill(password);
-  await pilot.getByRole('button', { name: 'Sign in and enroll this browser' }).click();
+  await pilot.getByRole('button', { name: 'Sign in', exact: true }).click();
   await pilot.getByText('Matrix connected', { exact: true }).waitFor();
-  await pilot.getByRole('button', { name: 'Account and privacy' }).click();
+  await pilot.getByRole('button', { name: 'Account', exact: true }).click();
+  await pilot.locator('#account summary').getByText('Preferences', { exact: true }).click();
   await pilot.locator('[data-sync=experiment]').check();
   await pilot.locator('[data-sync=progress]').check();
   await pilot.getByRole('button', { name: 'Cloud Vault', exact: true }).click();
+  await pilot.locator('#workshop-sync-panel>summary').click();
   await pilot.getByLabel('Workshop sync passphrase').fill(passphrase);
   await pilot.getByRole('button', { name: 'Unlock Workshop sync' }).click();
   return { workshop, pilot };
@@ -91,9 +93,70 @@ try {
   assert.equal(stored.password, undefined);
   await workshop.evaluate(({ key, recipe }) => localStorage.setItem(key, JSON.stringify([recipe])), { key: recipeKey, recipe: { ...recipe, bit: 93 } });
   await second.workshop.waitForFunction(({ key, bit }) => JSON.parse(localStorage.getItem(key))?.[0]?.bit === bit, { key: recipeKey, bit: 93 });
-  await second.pilot.getByRole('button', { name: 'Stop Workshop sync' }).click();
-  await pilot.getByRole('button', { name: 'Account and privacy' }).click();
+  await second.pilot.evaluate(() => {
+    const fetchBefore = window.fetch;
+    window.fetch = function (url, options) {
+      if (url === '/api/workshop/experiment' && options?.method === 'GET') {
+        window.pendingWorkshopRequest = true;
+        return new Promise((resolve, reject) => options.signal.addEventListener('abort', () => {
+          window.cancelledWorkshopRequest = true;
+          reject(options.signal.reason);
+        }, { once: true }));
+      }
+      return fetchBefore.call(window, url, options);
+    };
+  });
+  await second.pilot.waitForFunction(() => window.pendingWorkshopRequest);
+  await second.pilot.getByRole('button', { name: 'Pause and lock Workshop sync' }).click();
+  await second.pilot.waitForFunction(() => window.cancelledWorkshopRequest);
+  await second.pilot.getByText('Public Playground recipes · Local only', { exact: true }).waitFor();
+
+  const inline = await browser.newContext();
+  inline.on('dialog', dialog => dialog.accept());
+  const tab = await inline.newPage();
+  await tab.goto(pilotOrigin);
+  await tab.locator('#login [name=username]').fill(user);
+  await tab.locator('#login [name=password]').fill(password);
+  await tab.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await tab.getByText('Matrix connected', { exact: true }).waitFor();
+  await tab.getByRole('button', { name: 'Account', exact: true }).click();
+  await tab.locator('#account summary').getByText('Preferences', { exact: true }).click();
+  await tab.locator('[data-sync=preferences]').check();
+  await tab.locator('[data-sync=progress]').check();
+  await tab.locator('[data-sync=package]').check();
+  await tab.getByRole('button', { name: 'Cloud Vault', exact: true }).click();
+  await tab.getByText('Automatic Workshop sync', { exact: true }).click();
+  await tab.getByLabel('Workshop sync passphrase').fill(passphrase);
+  await tab.getByRole('button', { name: 'Unlock Workshop sync' }).click();
+  await tab.getByText('Academy progress · Encrypted & synced', { exact: true }).waitFor();
+  await tab.getByText('Workshop appearance · Encrypted & synced', { exact: true }).waitFor();
+  assert.equal(await tab.evaluate(key => JSON.parse(localStorage.getItem(key)).challengeBest, progressKey), 8);
+  await tab.getByText('Open Workshop in this tab', { exact: true }).click();
+  const embedded = tab.frameLocator('iframe[title="HEXFIELD Workshop"]');
+  await embedded.getByRole('button', { name: 'Switch to light theme' }).click();
+  await tab.waitForFunction(() => localStorage.getItem('hexfield-appearance') === 'light');
+  await tab.waitForFunction(async () => {
+    const { access_token: accessToken } = JSON.parse(sessionStorage.getItem('hexfield.pilot.session'));
+    const response = await fetch('/api/workshop/preferences', { headers: { Authorization: 'Bearer ' + accessToken } });
+    return response.ok && (await response.json())?.revision >= 2;
+  }, null, { polling: 500 });
+  await embedded.locator('header nav').getByRole('link', { name: 'Encrypt & Open' }).click();
+  await embedded.locator('[data-content=text]').click();
+  await embedded.locator('#protect-text').fill('synthetic Vault transfer');
+  await embedded.locator('#protect-secret').fill(passphrase);
+  await embedded.getByRole('button', { name: 'Encrypt', exact: true }).click();
+  await embedded.locator('.save-file-options>summary').click();
+  await embedded.locator('#vault-save').click();
+  await embedded.locator('#save-file-status').getByText('Saved ✓', { exact: true }).waitFor();
+  await embedded.getByRole('link', { name: 'View saved files' }).click();
+  await embedded.getByRole('button', { name: 'Copy to Cloud Vault' }).click();
+  await embedded.getByText('Encrypted package copied to Cloud Vault.', { exact: true }).waitFor();
+  await tab.locator('#records').getByText(/^package .* Encrypted & synced/).waitFor();
+  await tab.getByRole('button', { name: 'Pause and lock Workshop sync' }).click();
+  await inline.close();
+  await pilot.getByRole('button', { name: 'Account', exact: true }).click();
   if (process.env.PILOT_TEST_BACKUP_ERASURE === '1') {
+    await pilot.locator('#account summary').getByText('Recovery', { exact: true }).click();
     await pilot.locator('#setup-recovery [name=password]').fill(password);
     await pilot.getByRole('button', { name: 'Set up encrypted recovery' }).click();
     await pilot.getByText('Protected recovery configured.', { exact: false }).waitFor();
@@ -102,7 +165,7 @@ try {
     assert.ok((await backup.json()).version);
     await pilot.getByRole('button', { name: 'Hide recovery key' }).click();
   }
-  await pilot.getByText('Delete this account', { exact: true }).click();
+  await pilot.getByText('Data and account', { exact: true }).click();
   const deletion = pilot.locator('#delete-account');
   await deletion.getByLabel('Type your complete Matrix account ID').fill(session.user_id);
   await deletion.getByLabel('Account password').fill(password);
@@ -137,7 +200,7 @@ try {
       .some(item => item.body === 'You have new activity in the connected workspace.'));
     console.log('Passed generic notification rendering in the browser push worker.');
   }
-  console.log('Passed automatic browser-to-browser Workshop sync, encrypted payloads, conflict copy and authenticated account deactivation.');
+  console.log('Passed linked and same-tab Workshop sync, encrypted payloads, conflict copy and authenticated account deactivation.');
 } finally {
   await browser.close();
 }

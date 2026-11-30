@@ -1,5 +1,5 @@
 import { buildPackage, encodeBoundedText, generateAccessKey, inspectPackagePrefix, MAX_FILE_BYTES, MAX_HEADER_PREFIX_BYTES, MAX_PACKAGE_BYTES, openPackage, validateAccessSecret } from './aesx-draft.js';
-import { PACKAGE_CHANNEL, PILOT_ORIGIN, WORKSHOP_ORIGIN } from './workshop-sync.js';
+import { PACKAGE_CHANNEL, PILOT_ORIGIN, VAULT_CHANNEL, WORKSHOP_ORIGIN } from './workshop-sync.js';
 import { navigateTo } from './navigation.js';
 
 const get = id => document.getElementById(id);
@@ -20,8 +20,10 @@ let packages = [];
 const packageChoice = get('package-choice');
 const currentPackage = () => packages[Number(packageChoice.value)];
 let senderRun = 0;
+let senderAbort;
 let batchRetry;
 let receiverRun = 0;
+let receiverAbort;
 const MAX_SELECTED_FILES = 64;
 let selectedFilesForEncryption = [];
 let selectedReceiveFile;
@@ -104,6 +106,7 @@ function download(blob, name) {
 }
 
 function clearSenderOutput() {
+  senderAbort?.abort();
   senderRun++;
   batchRetry = undefined;
   get('retry-batch-file').hidden = true;
@@ -119,6 +122,7 @@ function clearSenderOutput() {
 }
 
 function clearReceiverOutput() {
+  receiverAbort?.abort();
   receiverRun++;
   restoredFiles.replaceChildren();
   receiverStatus.textContent = '';
@@ -318,12 +322,10 @@ async function processSeparateBatch(state, run) {
     state.status[index] = 'Encrypting';
     renderBatchProgress(state);
     senderStatus.textContent = `Encrypting file ${index + 1} of ${state.files.length}.`;
-    let bytes;
     try {
-      bytes = new Uint8Array(await file.arrayBuffer());
-      if (run !== senderRun) return false;
       const secret = state.access === 'generated' ? generateAccessKey() : state.secret;
-      const encrypted = await buildPackage([{ name: file.name, type: 'file', bytes, mime: file.type }], { mode: state.access, secret });
+      const encrypted = await buildPackage([{ name: file.name, type: 'file', bytes: file, mime: file.type }],
+        { mode: state.access, secret }, { signal: senderAbort.signal });
       if (run !== senderRun) return false;
       state.prepared.push({ encrypted, key: state.access === 'generated' ? secret : '', name: `${file.name}.aesx` });
       state.next = index + 1;
@@ -339,8 +341,6 @@ async function processSeparateBatch(state, run) {
         recordActivity('Encrypt', 'Failed');
       }
       return false;
-    } finally {
-      bytes?.fill(0);
     }
   }
   return true;
@@ -371,6 +371,7 @@ get('retry-batch-file').addEventListener('click', async () => {
     return;
   }
   const run = senderRun;
+  senderAbort = new AbortController();
   encryptButton.disabled = true;
   get('retry-batch-file').disabled = true;
   cancelEncrypt.disabled = false;
@@ -392,6 +393,7 @@ sender.addEventListener('submit', async event => {
   cancelEncrypt.disabled = false;
   clearSenderOutput();
   const run = senderRun;
+  senderAbort = new AbortController();
   const type = get('protect-kind').value;
   const access = get('protect-access').value;
   const enteredSecret = get('protect-secret').value;
@@ -427,7 +429,7 @@ sender.addEventListener('submit', async event => {
       if (!separate) {
         for (const file of files) {
           if (run !== senderRun) return;
-          entries.push({ name: file.name, type: 'file', bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type });
+          entries.push({ name: file.name, type: 'file', bytes: file, mime: file.type });
         }
       }
     }
@@ -438,7 +440,10 @@ sender.addEventListener('submit', async event => {
       if (!await processSeparateBatch(state, run)) return;
     } else {
       const secret = access === 'generated' ? generateAccessKey() : enteredSecret;
-      const encrypted = await buildPackage(entries, { mode: access, secret });
+      const encrypted = await buildPackage(entries, { mode: access, secret }, {
+        signal: senderAbort.signal,
+        onProgress: message => { if (run === senderRun) senderStatus.textContent = message; },
+      });
       const name = type === 'text' ? 'message.aesx' : selectedFiles.length === 1 ? `${selectedFiles[0].name}.aesx` : 'files.aesx';
       prepared.push({ encrypted, key: access === 'generated' ? secret : '', name });
     }
@@ -450,7 +455,7 @@ sender.addEventListener('submit', async event => {
       recordActivity('Encrypt', 'Failed');
     }
   } finally {
-    for (const entry of entries) entry.bytes.fill(0);
+    for (const entry of entries) if (entry.bytes instanceof Uint8Array) entry.bytes.fill(0);
     encryptButton.disabled = false;
     cancelEncrypt.disabled = true;
     if (run !== senderRun && senderStatus.textContent.startsWith('Cancelled.')) senderStatus.textContent = 'Cancelled; no package is available.';
@@ -484,6 +489,10 @@ for (const [id, mode] of [['package-link', 'link'], ['package-recipient', 'recip
   get(id).addEventListener('click', () => {
     const item = currentPackage();
     if (!item) return;
+    if (!PILOT_ORIGIN) {
+      senderStatus.textContent = 'A connected workspace has not been configured for this site.';
+      return;
+    }
     if (location.origin !== WORKSHOP_ORIGIN) {
       senderStatus.textContent = 'Open the local workshop at ' + WORKSHOP_ORIGIN + ' to share with the connected pilot.';
       return;
@@ -532,6 +541,7 @@ receiver.addEventListener('submit', async event => {
   cancelReceive.disabled = false;
   clearReceiverOutput();
   const run = receiverRun;
+  receiverAbort = new AbortController();
   const secret = get('receive-secret').value;
   const file = selectedVaultPackage ?? selectedReceiveFile;
   const vaultId = selectedVaultId;
@@ -550,7 +560,7 @@ receiver.addEventListener('submit', async event => {
     if (!await verifySavedPackage(vaultId, run) || run !== receiverRun) return;
     const input = await file.text();
     if (run !== receiverRun) return;
-    entries = await openPackage(input, secret);
+    entries = await openPackage(input, secret, receiverAbort.signal);
     if (!await verifySavedPackage(vaultId, run) || run !== receiverRun) return;
     const restored = document.createDocumentFragment();
     for (const [index, entry] of entries.entries()) {
@@ -688,6 +698,23 @@ async function vaultOperation(mode, perform, storeName = 'packages') {
 const vaultList = get('vault-list');
 const vaultStatus = get('vault-status');
 let vaultEntries = [];
+const embeddedWorkshop = PILOT_ORIGIN === location.origin && window.parent !== window;
+
+async function copyVaultRecord(entry) {
+  const stored = await vaultOperation('readonly', store => store.get(entry.id));
+  if (!stored) throw new Error('This package no longer exists in the Vault.');
+  const blob = stored.encrypted instanceof Blob ? stored.encrypted : new Blob([stored.encrypted]);
+  const { port1, port2 } = new MessageChannel();
+  let timer;
+  try {
+    return await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('The upload did not finish. Check Cloud Vault before retrying.')), 30_000);
+      port1.onmessage = ({ data }) => resolve(data);
+      window.parent.postMessage({ channel: VAULT_CHANNEL, blob }, location.origin, [port2]);
+    });
+  } finally { clearTimeout(timer); port1.close(); }
+}
+
 function renderVault() {
   const search = get('vault-search').value.toLowerCase().trim();
   const sort = get('vault-sort').value;
@@ -829,6 +856,21 @@ function renderVault() {
       }
     });
     item.append(title, open, exportButton, rename, remove);
+    if (embeddedWorkshop) {
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.className = 'secondary';
+      copy.textContent = 'Copy to Cloud Vault';
+      copy.addEventListener('click', async () => {
+        if (!confirm('Copy this selected encrypted package to your Cloud Vault?')) return;
+        copy.disabled = true;
+        vaultStatus.textContent = 'Uploading selected ciphertext.';
+        try { vaultStatus.textContent = await copyVaultRecord(entry); }
+        catch (error) { vaultStatus.textContent = error.message; }
+        finally { copy.disabled = false; }
+      });
+      item.append(copy);
+    }
     return item;
   }));
 }

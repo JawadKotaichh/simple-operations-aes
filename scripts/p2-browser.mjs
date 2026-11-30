@@ -20,6 +20,14 @@ const quiet = new Set();
 let phase = 'launch';
 const pages = [];
 
+async function openAccount(page) {
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  for (const name of ['Recovery', 'Preferences', 'Activity']) {
+    const summary = page.locator('#account').getByText(name, { exact: true });
+    if (!await summary.locator('..').evaluate(details => details.open)) await summary.click();
+  }
+}
+
 async function profile(username, password, name) {
   const context = await browser.newContext({ acceptDownloads: true });
   context.on('dialog', dialog => dialog.accept());
@@ -41,6 +49,7 @@ async function profile(username, password, name) {
   await page.goto(origin);
   await form(page, 'login').locator('[name=username]').fill(username);
   await form(page, 'login').locator('[name=password]').fill(password);
+  await page.locator('#login details>summary').click();
   await form(page, 'login').locator('[name=device]').fill(name);
   await form(page, 'login').getByRole('button').click();
   await page.getByText('Matrix connected', { exact: true }).waitFor({ timeout: 30_000 });
@@ -48,7 +57,7 @@ async function profile(username, password, name) {
 }
 
 async function configureRecovery(page, password) {
-  await page.getByRole('button', { name: 'Account and privacy' }).click();
+  await openAccount(page);
   const setup = form(page, 'setup-recovery');
   await setup.getByLabel('Account password').fill(password);
   await setup.getByRole('button').click();
@@ -121,7 +130,7 @@ try {
   await form(bob, 'timeline').getByText(marker, { exact: true }).waitFor();
 
   phase = 'restore encrypted drafts, hidden messages and change room lifetime';
-  await alice.getByRole('button', { name: 'Account and privacy' }).click();
+  await openAccount(alice);
   await alice.getByLabel('Save encrypted text drafts in this browser across reloads').check();
   await alice.getByRole('button', { name: 'Messenger', exact: true }).click();
   const draft = marker + ' saved draft';
@@ -152,9 +161,15 @@ try {
   phase = 'stage Protect packages for a Secure Link and verified Matrix recipient';
   const workshop = await alice.context().newPage();
   await workshop.goto('http://127.0.0.1:4173/protect');
+  await workshop.locator('[data-content=text]').click();
   await workshop.locator('#protect-text').fill(marker);
-  await workshop.getByRole('button', { name: 'Encrypt package', exact: true }).click();
+  await workshop.locator('#protect-secret').fill('synthetic Protect share password');
+  await workshop.getByRole('button', { name: 'Encrypt', exact: true }).click();
   await workshop.locator('#protect-result').waitFor();
+  const connecting = workshop.waitForEvent('popup');
+  await workshop.locator('#connect-sharing').click();
+  const connection = await connecting;
+  await workshop.locator('#connected-sharing').waitFor();
   async function stageFromProtect(button, expected) {
     const opened = workshop.waitForEvent('popup');
     await workshop.getByRole('button', { name: button, exact: true }).click();
@@ -163,10 +178,10 @@ try {
     await alice.locator('#protect-share-state').getByText(expected, { exact: false }).waitFor();
     await popup.close();
   }
-  await stageFromProtect('Create secure link', 'Package selected in Protect.');
+  await stageFromProtect('Create link', 'Package selected in Protect.');
   await form(alice, 'link-create').getByRole('button', { name: 'Create retrieval link' }).click();
   await alice.getByText('Link created.', { exact: false }).waitFor();
-  await stageFromProtect('Send to verified recipient', 'Package ready to send.');
+  await stageFromProtect('Send to recipient', 'Package ready to send.');
   const recipient = form(alice, 'protect-recipient');
   await recipient.getByLabel('Direct conversation').selectOption(direct.room);
   const encryptedDelivery = alice.waitForResponse(reply => reply.ok() && reply.url().includes('/send/m.room.encrypted/'));
@@ -184,6 +199,7 @@ try {
   const stagedBytes = await readFile(await (await stagedDownload).path(), 'utf8');
   const openedEntries = await openPackage(stagedBytes, unlockKey);
   assert.equal(Buffer.from(openedEntries[0].bytes).toString(), marker);
+  await connection.close();
   await workshop.close();
 
   phase = 'send and restore a Matrix attachment';
@@ -228,13 +244,17 @@ try {
   await timelineRow(bob, lifecycle).getByRole('button', { name: 'Reply', exact: true }).click();
   await send(bob, marker + ' reply');
   await timelineRow(alice, marker + ' reply').getByText(/Reply to/).waitFor();
+  const annotation = bob.waitForRequest(request => request.method() === 'PUT' && new URL(request.url()).pathname.includes('/send/m.reaction/'));
   await timelineRow(bob, lifecycle).getByRole('button', { name: 'React 👍' }).click();
+  assert.deepEqual((await annotation).postDataJSON()['m.relates_to'], {
+    rel_type: 'm.annotation', key: '👍', event_id: await timelineRow(bob, lifecycle).getAttribute('data-event-id'),
+  });
   await timelineRow(alice, lifecycle).getByText('1 👍', { exact: true }).waitFor();
   await timelineRow(alice, lifecycle).getByRole('button', { name: 'Edit' }).click();
   const edited = marker + ' edited';
   await send(alice, edited);
   await timelineRow(bob, edited).getByText(/Edited/).waitFor();
-  await bob.getByRole('button', { name: 'Account and privacy' }).click();
+  await openAccount(bob);
   await bob.getByLabel('Send read receipts when I mark a room read').check();
   await bob.getByRole('button', { name: 'Messenger', exact: true }).click();
   const visibleReceipt = marker + ' receipt';
@@ -264,7 +284,7 @@ try {
     if (!backedUp) await new Promise(resolve => setTimeout(resolve, 500));
   }
   assert.ok(backedUp > 0, 'The trusted browser should upload room keys before recovery.');
-  await pending.getByRole('button', { name: 'Account and privacy' }).click();
+  await openAccount(pending);
   await form(pending, 'restore-recovery').getByLabel('User-held recovery key').fill(bobRecovery);
   await form(pending, 'restore-recovery').getByRole('button').click();
   await pending.getByText('The recovery key does not match this account.').waitFor();
@@ -312,12 +332,13 @@ try {
   phase = 'upload to an opted-in category and download from another device';
   await alice.getByRole('button', { name: 'Cloud Vault', exact: true }).click();
   const vault = form(alice, 'vault-upload');
+  await alice.locator('.upload-panel>summary').click();
   await vault.getByLabel('File', { exact: true }).setInputFiles({
     name: 'package.aesx', mimeType: 'application/octet-stream', buffer: Buffer.from(packageData),
   });
   await vault.getByRole('button', { name: 'Review and upload' }).click();
   await alice.getByText('Enable this category', { exact: false }).waitFor();
-  await alice.getByRole('button', { name: 'Account and privacy' }).click();
+  await openAccount(alice);
   await alice.getByLabel('Enable upload of AESX packages').check();
   await alice.getByRole('button', { name: 'Cloud Vault', exact: true }).click();
   await vault.getByRole('button', { name: 'Review and upload' }).click();
@@ -345,16 +366,28 @@ try {
     await form(alice, 'rooms').getByRole('button').filter({ hasNotText: 'Synthetic test group' }).click();
     await send(alice, marker + ' Element peer');
     await peer.getByText(marker + ' Element peer', { exact: true }).waitFor({ timeout: 30_000 });
+    const sentRow = timelineRow(alice, marker + ' Element peer');
+    const eventId = await sentRow.getAttribute('data-event-id');
+    const outbound = alice.waitForRequest(request => request.method() === 'PUT' && new URL(request.url()).pathname.includes('/send/m.reaction/'));
+    await sentRow.getByRole('button', { name: 'React 👍' }).click();
+    assert.equal((await outbound).postDataJSON()['m.relates_to'].event_id, eventId);
+    const peerTile = peer.getByText(marker + ' Element peer', { exact: true }).locator('xpath=ancestor::*[contains(@class,"mx_EventTile ") or contains(@class,"mx_EventTile--")][1]');
+    const peerReaction = peerTile.locator('.mx_ReactionsRow button').filter({ hasText: '1' }).first();
+    await peerReaction.waitFor({ timeout: 30_000 });
+    const interoperable = peer.waitForRequest(request => request.method() === 'PUT' && new URL(request.url()).pathname.includes('/send/m.reaction/'));
+    await peerReaction.click();
+    assert.equal((await interoperable).postDataJSON()['m.relates_to'].event_id, eventId);
+    await sentRow.getByText('2 👍', { exact: true }).waitFor({ timeout: 30_000 });
     const editor = peer.locator('[contenteditable=true]').first();
     await editor.fill(marker + ' Element reply');
     await editor.press('Enter');
     await form(alice, 'timeline').getByText(marker + ' Element reply', { exact: true }).waitFor({ timeout: 30_000 });
-    console.log('Passed encrypted messaging in both directions with Element Web.');
+    console.log('Passed encrypted messaging and standard reactions in both directions with Element Web.');
   }
 
   phase = 'revoke the recovered session';
   const revokedToken = await accessToken(pending);
-  await alice.getByRole('button', { name: 'Account and privacy' }).click();
+  await openAccount(alice);
   const device = form(alice, 'devices').locator('li').filter({ hasText: 'Alice second browser' });
   await device.getByRole('button', { name: 'Select for revocation' }).click();
   await form(alice, 'revoke-device').getByLabel('Account password').fill(passwordA);
@@ -366,7 +399,7 @@ try {
   if (process.env.PILOT_TEST_TRUSTED_DEVICE === '1') {
     phase = 'approve and recover using an already trusted browser';
     const approved = await profile(accountA, passwordA, 'Alice trusted handover');
-    await approved.getByRole('button', { name: 'Account and privacy' }).click();
+    await openAccount(approved);
     await approved.getByRole('button', { name: 'Request device verification' }).click();
     await compare(approved, alice);
     const button = approved.getByRole('button', { name: 'Restore backup shared by trusted device' });

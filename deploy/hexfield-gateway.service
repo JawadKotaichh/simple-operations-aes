@@ -1,0 +1,26 @@
+[Unit]
+Description=HEXFIELD gateway
+After=network-online.target hexfield-synapse.service
+Wants=network-online.target hexfield-synapse.service
+
+[Service]
+User=hexfield-gateway
+Group=hexfield-gateway
+SupplementaryGroups=hexfield-lifecycle
+WorkingDirectory=/opt/hexfield/current
+EnvironmentFile=/etc/hexfield/gateway.env
+ExecStart=/usr/bin/env node /opt/hexfield/current/pilot/server.mjs
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/hexfield-gateway /var/lib/hexfield-lifecycle
+MemoryMax=768M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

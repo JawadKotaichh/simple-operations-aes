@@ -296,3 +296,19 @@ test('AESX rejects unsafe filenames in both construction and authenticated manif
     await assert.rejects(openPackage(opensslSeal(access, Buffer.concat([length, manifest])), accessKey), /Invalid package entry/);
   }
 });
+test('Blob entries are validated before reads and cancellation stops at the file boundary', async () => {
+  const access = { mode: 'key', secret: '00112233445566778899AABBCCDDEEFF' };
+  const controller = new AbortController();
+  const first = new Blob([new Uint8Array([1, 2, 3])]);
+  const later = new Blob([new Uint8Array([4])]);
+  let reads = 0;
+  later.arrayBuffer = async () => { reads += 1; return new Uint8Array([4]).buffer; };
+  const entries = [{ name: 'first.bin', type: 'file', bytes: first }, { name: 'later.bin', type: 'file', bytes: later }];
+  await assert.rejects(buildPackage(entries, access, {
+    signal: controller.signal, onProgress: () => controller.abort(),
+  }), { name: 'AbortError' });
+  assert.equal(reads, 0);
+  const restored = await openPackage(await buildPackage(entries, access), access.secret);
+  assert.deepEqual(restored.map(item => [...item.bytes]), [[1, 2, 3], [4]]);
+  assert.equal(reads, 1);
+});

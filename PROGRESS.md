@@ -1,5 +1,11 @@
 # Progress
 
+The [static Workshop is live](https://jawadkotaichh.github.io/simple-operations-aes/). All four GitHub checks and the Pages deployment passed for baseline commit `3e80817`. The entries below are dated engineering records. See [release acceptance](docs/RELEASE_ACCEPTANCE.md) for current release gates.
+
+2026-11-29 readiness follow-up: Canceled pending Workshop requests on pause or logout, hardened push key persistence and retry behavior, bounded streamed media downloads, isolated Synapse compatibility and clarified native deployment and backup procedures. Local verification passed browser, native PostgreSQL and Synapse, federation and isolated recovery checks. See [test results](TEST_RESULTS.md).
+
+2026-11-29: Added Pages-aware static builds, native service deployment, PostgreSQL gateway storage and migration, invitation onboarding, standard Matrix annotations, same-tab Workshop sync, media quota reconciliation, and encrypted backup tooling. A separate PostgreSQL restore opened both migrated Vault revisions. See [release acceptance](docs/RELEASE_ACCEPTANCE.md) and [test results](TEST_RESULTS.md) for actual test coverage and outstanding validation.
+
 2026-11-28: Added automatic opt-in Workshop sync, account erasure and Synapse media cleanup, an optional OIDC passkey-provider profile and generic background Web Push. Edge verified cross-device sync and conflict resolution, account and media erasure, real recipient identity replacement, and service worker notifications. A disposable Synapse run verified message expiry. A configured external identity provider and live browser push delivery remain to be verified. See [P2 evidence](docs/releases/p2-pilot.md).
 
 2026-11-28: Added the local P2 synthetic-data stack, with the Matrix Rust/WASM client, separate Element peer, Cloud Vault and Secure Links. Verified local encrypted delivery, attachment tamper rejection, offline reconnect, unapproved-device isolation, recovery and revocation, group removal and key rotation, guest redemption and cross-device Vault retrieval. The P1 AESX compatibility gate and independent P2 security review remain open. See [P2 evidence](docs/releases/p2-pilot.md).
@@ -148,7 +154,7 @@ Next: independently inspect the PDF, complete the foundation/tooling and matrix 
 
 2026-11-23: Verified the actual Project 6 paragraph by extracting text from the supplied PDF; it matches the handoff quotation. Added optional local lesson completion storage and hints, a preliminary service worker shell, and an isolated native AES-GCM service. The Academy correct-answer interaction was checked in the browser. Offline operation, progress persistence, and full Academy remain unverified. The AES-GCM service is not yet connected to a user workflow or a reviewed package format. P0, P1 and P2 remain incomplete.
 
-## Current phase: P0 — academic foundation (in progress)
+## Historical P0 engineering notes
 
 The original Project 6 paragraph has been independently extracted and checked against the handoff. The engine and Showcase implement the required lookup tables, inputs, separate round/key selectors and column-major matrices. An independent arithmetic implementation now checks every expanded word across 20 random keys. A live browser check selected all 11 rounds and all 11 keys and confirmed each matrix has 16 cells. Input editing now warns when displayed results are from a previous computation. The service worker caches only the application shell and updates cached resources after successful network reads; offline behavior still needs a real browser test.
 
@@ -168,7 +174,7 @@ P0 remains the active phase. Added a deterministic oracle test and an evaluator 
  
 2026-11-23: P0 passed. The local Edge browser run covered guided/free modes, 22 matrices, 44 words, stage and byte inspection, keyboard focus, both known vectors, real offline reload and offline Explore, mobile width and automated desktop axe checks. Saved genuine PNG evidence under docs/releases/screenshots. npm run verify passed lint, strict checks of the AES modules, 15 tests, build and integrity checks. Configured CI for future repository use. Current phase is P1. P2 work remains gated by the agreed architecture approvals.
  
-## Current phase: P1 local preview
+## Historical P1 preview notes
 
 P0 is accepted for the local academic release. P1 now includes real Lab playback and selected-byte inspection, nine guided learning modules with 85% mastery tracking, synchronized stage comparison and bit flips, draft Web Crypto AESX text/file/batch protection and Receive, a volatile Key Center and explicit ciphertext-only Vault. Nothing is deployed. P1 release work and validation gaps are itemized in docs/releases/p1-preview.md. The design documents for AESX and the P2 Matrix pilot are ready for review. The AESX compatibility freeze and security-sensitive messaging await the specific approvals previously requested by the user.
  

@@ -1,12 +1,12 @@
 import { buildPackage, inspectPackage, MAX_PACKAGE_BYTES, MAX_FILE_BYTES } from '../src/aesx-draft.js';
 import { byId, button, click, date, download, element, fail, field, status, submit } from './ui.mjs';
 
-export async function api(path, token, { method = 'GET', body, revision, binary = false } = {}) {
+export async function api(path, token, { method = 'GET', body, revision, binary = false, json = false, signal } = {}) {
   const headers = new Headers();
   if (token) headers.set('Authorization', 'Bearer ' + token);
-  if (body !== undefined) headers.set('Content-Type', 'application/octet-stream');
+  if (body !== undefined) headers.set('Content-Type', json ? 'application/json' : 'application/octet-stream');
   if (revision !== undefined) headers.set('If-Match', String(revision));
-  const reply = await fetch('/api/' + path, { method, headers, body, cache: 'no-store', redirect: 'error' });
+  const reply = await fetch('/api/' + path, { method, headers, body: json ? JSON.stringify(body) : body, cache: 'no-store', redirect: 'error', signal });
   if (!reply.ok) {
     const message = (await reply.json().catch(() => ({}))).error;
     const error = new Error(message ?? 'Pilot request failed.');
@@ -221,6 +221,14 @@ export function setupStorage(getClient, policy, preferences, notice) {
     status('Hosted Vault records and links deleted.');
   });
   return {
+    async copySelectedPackage(file) {
+      const client = getClient();
+      if (!client || !preferences().sync.package) fail('Enable AESX package uploads in Account and privacy.');
+      const payload = await aesxFile(file);
+      if (client !== getClient() || !preferences().sync.package) fail('Sign in and enable AESX package uploads.');
+      await save('package', payload);
+      void refreshVault().catch(() => status('Package copied. Refresh Cloud Vault to see it.'));
+    },
     stageLink(body, complete) { stagedLink = body ? { body, complete } : undefined; },
     refreshVault,
     refreshLinks,

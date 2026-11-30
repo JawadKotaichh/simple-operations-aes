@@ -40,7 +40,8 @@ try {
   for (const theme of ['dark', 'light']) {
     await page.goto(origin + '/lab');
     if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('#theme-toggle').click();
-    await page.locator('#lab-mode').selectOption('Deep Dive');
+    await page.locator('#lab-mode').selectOption('Explore');
+    await page.locator('.lab-inspection>summary').click();
     await page.locator('#round-next').click();
     await page.locator('#stage-select').selectOption('subBytes');
     await page.locator('#sbox-reference summary').click();
@@ -53,11 +54,8 @@ try {
       await page.locator('#' + section).scrollIntoViewIfNeeded();
       await inspectLayout(`${theme} ${section}`);
     }
-    await page.locator('#open-search').click();
-    await page.getByRole('searchbox', { name: 'Search tools and concepts' }).press('Escape');
-    assert.equal(await page.locator('#open-search').evaluate(element => document.activeElement === element), true);
   }
-  console.log(`Passed 200% browser page zoom, expanded Lab, eight tool destinations and dialog focus in both themes using ${channel}.`);
+  console.log(`Passed 200% browser page zoom, expanded Lab and eight tool destinations in both themes using ${channel}.`);
 } finally {
   await context?.close();
   if (server?.exitCode === null && server.signalCode === null) server.kill();

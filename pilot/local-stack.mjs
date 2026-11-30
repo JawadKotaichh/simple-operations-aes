@@ -123,7 +123,7 @@ const contains = (parent, child) => {
 
 async function snapshot(mode, path) {
   if (!path) throw new Error('Supply an explicit backup directory.');
-  if (env.PILOT_DB_HOST) throw new Error('Use a coordinated PostgreSQL backup with the native pilot data.');
+  if (env.PILOT_DB_HOST || env.PILOT_GATEWAY_DATABASE_URL) throw new Error('Use a coordinated PostgreSQL backup with the native pilot data.');
   const supplied = resolve(path);
   if (contains(data, supplied) || contains(supplied, data)) throw new Error('Use a backup directory separate from the pilot data.');
   const [source, destination] = mode === 'backup' ? [data, supplied] : [supplied, data];

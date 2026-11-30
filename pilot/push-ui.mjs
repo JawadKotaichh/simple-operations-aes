@@ -13,10 +13,12 @@ export function setupPush(policy, getClient) {
     if (reply.status !== 204) return reply.json();
   }
   async function disable(client) {
-    await call(client, 'DELETE');
-    const registration = await navigator.serviceWorker.getRegistration('/');
-    const subscription = await registration?.pushManager.getSubscription();
-    await subscription?.unsubscribe();
+    try { await call(client, 'DELETE'); }
+    finally {
+      const registration = await navigator.serviceWorker.getRegistration('/');
+      const subscription = await registration?.pushManager.getSubscription();
+      await subscription?.unsubscribe();
+    }
   }
   click('push-enable', async () => {
     const client = getClient();
@@ -25,10 +27,18 @@ export function setupPush(policy, getClient) {
     const ready = registration.active ? registration : await navigator.serviceWorker.ready;
     if (client !== getClient()) return;
     const key = Uint8Array.from(atob(policy.pushKey.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0));
-    const subscription = await ready.pushManager.getSubscription() ??
-      await ready.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    if (client !== getClient()) return;
-    await call(client, 'PUT', subscription.toJSON());
+    const existing = await ready.pushManager.getSubscription();
+    const subscription = existing ?? await ready.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    try {
+      if (client !== getClient()) {
+        if (!existing) await subscription.unsubscribe();
+        return;
+      }
+      await call(client, 'PUT', subscription.toJSON());
+    } catch (error) {
+      if (!existing) await subscription.unsubscribe().catch(() => {});
+      throw error;
+    }
     status('Generic background notifications are enabled for this device.');
   });
   click('push-disable', async () => {

@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import axe from 'axe-core';
+import { openPackage } from '../src/aesx-draft.js';
 
 const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
 let browser;
@@ -68,6 +69,27 @@ try {
   const restored = await downloadFrom(page.getByRole('button', { name: 'Download round-trip.bin', exact: true }));
   assert.deepEqual(restored.bytes, source);
 
+  const other = await context.newPage();
+  await other.goto(origin + '/help');
+  await other.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('hexfield-vault', 3);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('packages', 'readwrite');
+      tx.objectStore('packages').clear();
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+  });
+  await other.close();
+  await openSubmit.click();
+  await page.locator('#receive-status').getByText(/removed from the Vault/).waitFor();
+  assert.equal(await page.locator('#receive-files li').count(), 0, 'Removed saved packages cannot be reopened in a stale tab');
+
   const fields = encrypted.bytes.toString().split('.');
   fields[3] = (fields[3][0] === 'A' ? 'B' : 'A') + fields[3].slice(1);
   await page.locator('#receive-file').setInputFiles({ name: 'tampered.aesx', mimeType: 'application/octet-stream', buffer: Buffer.from(fields.join('.')) });
@@ -78,7 +100,8 @@ try {
 
   await page.locator('#encrypt-tab').click();
   await page.locator('[data-content=text]').click();
-  await page.locator('#protect-text').fill('A text message');
+  const textMessage = '<img src=x onerror="window.previewExecuted=true">';
+  await page.locator('#protect-text').fill(textMessage);
   await submit.click();
   await completed();
   const textPackage = await downloadFrom(page.locator('#package-download'));
@@ -88,7 +111,40 @@ try {
   await openSubmit.click();
   await page.getByRole('button', { name: 'Show text preview for message.txt', exact: true }).click();
   await page.locator('#receive-preview-0').waitFor({ state: 'visible' });
-  assert.equal(await page.locator('#receive-preview-0').textContent(), 'A text message');
+  assert.equal(await page.locator('#receive-preview-0').textContent(), textMessage);
+  assert.equal(await page.locator('#receive-preview-0 img').count(), 0);
+  assert.equal(await page.evaluate(() => window.previewExecuted), undefined);
+
+  await page.evaluate(() => {
+    const decrypt = crypto.subtle.decrypt;
+    crypto.subtle.decrypt = async function (...args) {
+      const result = await decrypt.apply(this, args);
+      await new Promise(resolve => { window.finishDecrypt = resolve; });
+      return result;
+    };
+  });
+  await openSubmit.click();
+  await page.waitForFunction(() => typeof window.finishDecrypt === 'function');
+  await page.locator('#cancel-receive').click();
+  await page.evaluate(() => { window.finishDecrypt(); delete crypto.subtle.decrypt; });
+  await page.waitForFunction(() => !document.querySelector('#receive-form [type=submit]').disabled);
+  assert.equal(await page.locator('#receive-files li').count(), 0, 'Cancellation during authentication discards plaintext');
+
+  await page.locator('#encrypt-tab').click();
+  await page.evaluate(() => {
+    const derive = crypto.subtle.deriveKey;
+    crypto.subtle.deriveKey = async function (...args) {
+      const result = await derive.apply(this, args);
+      await new Promise(resolve => { window.finishDerive = resolve; });
+      return result;
+    };
+  });
+  await submit.click();
+  await page.waitForFunction(() => typeof window.finishDerive === 'function');
+  await page.locator('#cancel-encrypt').click();
+  await page.evaluate(() => { window.finishDerive(); delete crypto.subtle.deriveKey; });
+  await page.waitForFunction(() => !document.querySelector('#protect-form [type=submit]').disabled);
+  assert.equal(await page.locator('#protect-result').isVisible(), false, 'Cancelled encryption cannot publish a result');
 
   await page.locator('#encrypt-tab').click();
   await page.locator('#protect-advanced>summary').click();
@@ -116,6 +172,8 @@ try {
   await page.locator('#package-choice').selectOption('1');
   const secondFile = await downloadFrom(page.locator('#package-download'));
   assert.equal(secondFile.name, 'second.txt.aesx');
+  const [second] = await openPackage(secondFile.bytes.toString(), password);
+  assert.equal(Buffer.from(second.bytes).toString(), 'second');
 
   await page.getByRole('navigation', { name: 'File tools', exact: true }).getByRole('link', { name: 'Keys', exact: true }).click();
   await page.locator('#make-local-key').click();

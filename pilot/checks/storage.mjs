@@ -13,68 +13,68 @@ const marker = 'synthetic private content';
 const encode = value => new TextEncoder().encode(value);
 const fixture = () => buildPackage([{ name: 'private.txt', type: 'file', bytes: encode(marker) }], { mode: 'key', secret });
 
-test('Vault checks ownership, serializes revisions, and purges displaced versions', () => {
+test('Vault checks ownership, serializes revisions, and purges displaced versions', async () => {
   let now = 10_000;
   const policy = { ...loadPolicy({}), versionRetention: 20, quotaBytes: 10 };
   const store = openStore(':memory:', policy, () => now);
   try {
-    const initial = store.write(alice, { kind: 'package', payload: encode('first') });
-    assert.throws(() => store.read(bob, initial.id), { status: 404 });
-    assert.throws(() => store.remove(bob, initial.id, 1), { status: 404 });
-    assert.throws(() => store.write(bob, { id: initial.id, expected: 1, kind: 'package', payload: encode('bogus') }), { status: 404 });
-    const current = store.write(alice, { id: initial.id, expected: 1, kind: 'package', payload: encode('later') });
+    const initial = await store.write(alice, { kind: 'package', payload: encode('first') });
+    await assert.rejects(() => store.read(bob, initial.id), { status: 404 });
+    await assert.rejects(() => store.remove(bob, initial.id, 1), { status: 404 });
+    await assert.rejects(() => store.write(bob, { id: initial.id, expected: 1, kind: 'package', payload: encode('bogus') }), { status: 404 });
+    const current = await store.write(alice, { id: initial.id, expected: 1, kind: 'package', payload: encode('later') });
     assert.equal(current.revision, 2);
-    assert.throws(() => store.write(alice, { id: initial.id, expected: 1, kind: 'package', payload: encode('stale') }), { status: 409 });
-    assert.throws(() => store.write(alice, { id: initial.id, expected: 2, kind: 'package', payload: encode('quota') }), { status: 413 });
-    assert.deepEqual(store.versions(alice, initial.id).map(item => item.revision), [2, 1]);
-    assert.equal(new TextDecoder().decode(store.read(alice, initial.id, 1)), 'first');
+    await assert.rejects(() => store.write(alice, { id: initial.id, expected: 1, kind: 'package', payload: encode('stale') }), { status: 409 });
+    await assert.rejects(() => store.write(alice, { id: initial.id, expected: 2, kind: 'package', payload: encode('quota') }), { status: 413 });
+    assert.deepEqual((await store.versions(alice, initial.id)).map(item => item.revision), [2, 1]);
+    assert.equal(new TextDecoder().decode(await store.read(alice, initial.id, 1)), 'first');
     now += 20;
-    store.sweep();
-    assert.throws(() => store.read(alice, initial.id, 1), { status: 404 });
-    assert.equal(new TextDecoder().decode(store.read(alice, initial.id)), 'later');
-    assert.equal(store.usage(alice), 5);
+    await store.sweep();
+    await assert.rejects(() => store.read(alice, initial.id, 1), { status: 404 });
+    assert.equal(new TextDecoder().decode(await store.read(alice, initial.id)), 'later');
+    assert.equal(await store.usage(alice), 5);
   } finally {
-    store.close();
+    await store.close();
   }
 });
 
-test('hosted links expire, revoke, enforce limits and retain bounded access history', () => {
+test('hosted links expire, revoke, enforce limits and retain bounded access history', async () => {
   let now = 10_000;
   const store = openStore(':memory:', { ...loadPolicy({}), accessRetention: 10 }, () => now);
   try {
-    const single = store.createLink(alice, encode('single'), 1, 1);
-    assert.equal(new TextDecoder().decode(store.redeem(single.token)), 'single');
-    assert.throws(() => store.redeem(single.token), { status: 404 });
-    assert.throws(() => store.history(bob, single.id), { status: 404 });
-    assert.equal(store.history(alice, single.id).length, 1);
-    const retry = store.createLink(alice, encode('retry'), 1, null);
-    assert.throws(() => store.revoke(bob, retry.id), { status: 404 });
-    store.revoke(alice, retry.id);
-    assert.throws(() => store.redeem(retry.token), { status: 404 });
-    const expires = store.createLink(alice, encode('expires'), 1, null);
+    const single = await store.createLink(alice, encode('single'), 1, 1);
+    assert.equal(new TextDecoder().decode(await store.redeem(single.token)), 'single');
+    await assert.rejects(() => store.redeem(single.token), { status: 404 });
+    await assert.rejects(() => store.history(bob, single.id), { status: 404 });
+    assert.equal((await store.history(alice, single.id)).length, 1);
+    const retry = await store.createLink(alice, encode('retry'), 1, null);
+    await assert.rejects(() => store.revoke(bob, retry.id), { status: 404 });
+    await store.revoke(alice, retry.id);
+    await assert.rejects(() => store.redeem(retry.token), { status: 404 });
+    const expires = await store.createLink(alice, encode('expires'), 1, null);
     now = expires.expires;
-    assert.throws(() => store.redeem(expires.token), { status: 404 });
-    assert.equal(store.history(alice, single.id).length, 0);
-    store.sweep();
-    assert.equal(store.usage(alice), 0);
+    await assert.rejects(() => store.redeem(expires.token), { status: 404 });
+    assert.equal((await store.history(alice, single.id)).length, 0);
+    await store.sweep();
+    assert.equal(await store.usage(alice), 0);
   } finally {
-    store.close();
+    await store.close();
   }
 });
 
-test('Matrix media and Vault share an account budget without mixing ownership', () => {
+test('Matrix media and Vault share an account budget without mixing ownership', async () => {
   const store = openStore(':memory:', { ...loadPolicy({}), quotaBytes: 10 });
   try {
-    const allocation = store.reserveMedia(alice, 7);
-    assert.throws(() => store.createLink(alice, encode('four'), 1, null), { status: 413 });
-    assert.doesNotThrow(() => store.write(bob, { kind: 'package', payload: encode('other') }));
-    store.clear(alice);
-    assert.equal(store.usage(alice), 7);
-    store.releaseRejectedMedia(allocation);
-    assert.equal(store.usage(alice), 0);
-    assert.equal(store.usage(bob), 5);
+    const allocation = await store.reserveMedia(alice, 7);
+    await assert.rejects(() => store.createLink(alice, encode('four'), 1, null), { status: 413 });
+    await assert.doesNotReject(() => store.write(bob, { kind: 'package', payload: encode('other') }));
+    await store.clear(alice);
+    assert.equal(await store.usage(alice), 7);
+    await store.releaseRejectedMedia(allocation);
+    assert.equal(await store.usage(alice), 0);
+    assert.equal(await store.usage(bob), 5);
   } finally {
-    store.close();
+    await store.close();
   }
 });
 
@@ -139,6 +139,6 @@ test('HTTP Vault and sharing enforce account identity and transfer valid ciphert
     assert.equal((await call(path, { token: 'alice' })).status, 404);
   } finally {
     await new Promise(resolve => server.close(resolve));
-    store.close();
+    await store.close();
   }
 });

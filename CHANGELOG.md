@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Added GitHub Pages project-path builds and scoped offline cache migration.
+- Read AESX bundle files sequentially and check cancellation between file and cryptographic operations.
+- Added Matrix invitation signup, account password changes, standard reactions and an embedded single-tab Workshop.
+- Added native PostgreSQL storage, media quota reconciliation, Caddy and systemd deployment, and encrypted backup and restore tooling.
 - Added a standalone Playground trace, ciphertext report, saved recipe comparison and stage inspection for both executions.
 - Made the Lab matrix and selected-byte explanation work side by side on desktop and stack on mobile.
 - Aligned the Academy module order with the curriculum and added computed Watch matrices and full-round selection.
