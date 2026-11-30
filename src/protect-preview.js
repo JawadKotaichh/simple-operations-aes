@@ -1,5 +1,6 @@
 import { buildPackage, encodeBoundedText, generateAccessKey, inspectPackagePrefix, MAX_FILE_BYTES, MAX_HEADER_PREFIX_BYTES, MAX_PACKAGE_BYTES, openPackage, validateAccessSecret } from './aesx-draft.js';
 import { PACKAGE_CHANNEL, PILOT_ORIGIN, WORKSHOP_ORIGIN } from './workshop-sync.js';
+import { navigateTo } from './navigation.js';
 
 const get = id => document.getElementById(id);
 const sender = get('protect-form');
@@ -28,26 +29,68 @@ let selectedVaultPackage;
 let selectedVaultId;
 let metadataRun = 0;
 
+function showProtectTab(open) {
+  get('encrypt-panel').hidden = open;
+  get('receive').hidden = !open;
+  for (const [id, selected] of [['encrypt-tab', !open], ['open-tab', open]]) {
+    get(id).setAttribute('aria-selected', String(selected));
+    get(id).tabIndex = selected ? 0 : -1;
+  }
+}
+function syncProtectTab() {
+  let anchor;
+  try { anchor = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch { /* Invalid fragment. */ }
+  showProtectTab(Boolean(anchor?.closest('#receive')));
+}
+for (const [id, target] of [['encrypt-tab', 'protect'], ['open-tab', 'receive']]) {
+  get(id).addEventListener('click', () => navigateTo(target, get(id)));
+  get(id).addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 'encrypt-tab' : event.key === 'End' ? 'open-tab' : id === 'encrypt-tab' ? 'open-tab' : 'encrypt-tab';
+    get(next).click();
+  });
+}
+window.addEventListener('hexfield:navigation', event => { if (event.detail.path === '/protect') syncProtectTab(); });
+syncProtectTab();
+
+for (const button of document.querySelectorAll('[data-content]')) button.addEventListener('click', () => {
+  get('protect-kind').value = button.dataset.content;
+  get('protect-kind').dispatchEvent(new Event('input', { bubbles: true }));
+  get('protect-kind').dispatchEvent(new Event('change', { bubbles: true }));
+});
+
+get('connect-sharing').addEventListener('click', () => {
+  get('connect-workshop-sync').click();
+  get('sharing-status').textContent = 'Connect in the workspace to enable sharing.';
+});
+window.addEventListener('hexfield:connection', event => {
+  const connected = event.detail === true;
+  get('connected-sharing').hidden = !connected;
+  get('connect-sharing').hidden = connected;
+  get('sharing-status').textContent = '';
+});
+
 async function showPublicMetadata(file) {
   const run = ++metadataRun;
   const output = get('receive-metadata');
   const secretLabel = get('receive-secret-label');
-  secretLabel.textContent = 'Key or password';
+  secretLabel.textContent = 'Password or key';
   output.textContent = '';
   if (!file) return;
   if (file.size > MAX_PACKAGE_BYTES) {
     output.textContent = 'Package exceeds the preview size limit.';
     return;
   }
-  output.textContent = 'Reading unverified package header…';
+  output.textContent = '';
   try {
     const prefix = await file.slice(0, MAX_HEADER_PREFIX_BYTES).text();
     if (run !== metadataRun) return;
     const metadata = inspectPackagePrefix(prefix);
-    output.textContent = `Unverified header: AESX v${metadata.version}, AES-128-GCM, ${metadata.access} unlock. Authenticate before trusting package contents.`;
-    secretLabel.textContent = metadata.access === 'password' ? 'Package password' : 'Package key (32 hexadecimal characters)';
+    output.textContent = '';
+    secretLabel.textContent = metadata.access === 'password' ? 'Password' : 'Key';
   } catch {
-    if (run === metadataRun) output.textContent = 'Could not read a supported AESX header. Opening validates the complete package.';
+    if (run === metadataRun) output.textContent = 'Choose a supported .aesx file.';
   }
 }
 
@@ -70,6 +113,8 @@ function clearSenderOutput() {
   generatedKey.open = false;
   get('generated-secret').textContent = '';
   protectedResult.hidden = true;
+  get('save-file-status').textContent = '';
+  get('sharing-status').textContent = '';
   senderStatus.textContent = '';
 }
 
@@ -84,7 +129,7 @@ function clearVaultSelection() {
   selectedVaultId = undefined;
   get('receive-secret').value = '';
   get('receive-secret').removeAttribute('aria-invalid');
-  get('receive-source').textContent = 'Choose a package file or select one from the Vault.';
+  get('receive-source').textContent = '';
   showPublicMetadata();
   clearReceiverOutput();
 }
@@ -109,25 +154,21 @@ async function verifySavedPackage(id, run) {
 
 function updateOptions() {
   const textMode = get('protect-kind').value === 'text';
+  for (const button of document.querySelectorAll('[data-content]')) button.setAttribute('aria-pressed', String(button.dataset.content === get('protect-kind').value));
   get('protect-text-label').hidden = !textMode;
   get('protect-file-label').hidden = textMode;
   get('selected-files').hidden = textMode;
   get('selected-files-summary').hidden = textMode;
   get('protect-batch-label').hidden = textMode;
   get('protect-secret-label').hidden = get('protect-access').value === 'generated';
+  get('protect-secret-name').textContent = get('protect-access').value === 'key' ? 'Key' : 'Password';
+  get('protect-secret').autocomplete = get('protect-access').value === 'password' ? 'new-password' : 'off';
   updateAccessGuidance();
 }
 
 function updateAccessGuidance() {
   const mode = get('protect-access').value;
-  const secret = get('protect-secret').value;
-  let text = 'Save the generated key separately from the encrypted package. Losing it can prevent recovery.';
-  if (mode === 'key') text = 'Enter a 128-bit key as exactly 32 hexadecimal digits. Keep it separate from the package. Changing the unlock method clears this field.';
-  if (mode === 'password') {
-    text = 'Use a long, unique passphrase. Someone with the package can try password guesses offline. Changing the unlock method clears this field.';
-    if (secret && secret.length < 12) text = 'This password is short and may be easier to guess. ' + text;
-    else if (secret) text += ' Length alone does not establish password strength.';
-  }
+  const text = mode === 'key' ? '32 hex digits' : '';
   if (get('protect-access-help').textContent !== text) get('protect-access-help').textContent = text;
 }
 get('protect-secret').addEventListener('input', () => {
@@ -142,8 +183,7 @@ function renderSelectedFiles() {
   const total = selectedFilesForEncryption.reduce((sum, file) => sum + file.size, 0);
   const overLimit = count > MAX_SELECTED_FILES || total > MAX_FILE_BYTES;
   get('selected-files-summary').textContent = count
-    ? count + ' of ' + MAX_SELECTED_FILES + ' files selected. ' + total.toLocaleString() + ' of ' + MAX_FILE_BYTES.toLocaleString() + ' bytes.' + (overLimit ? ' Remove files to continue.' : '')
-    : 'Choose up to ' + MAX_SELECTED_FILES + ' files with a total size of at most 25 MiB.';
+    ? `${count} ${count === 1 ? 'file' : 'files'} · ${(total / (1024 * 1024)).toFixed(2)} MiB${overLimit ? ' · Limit exceeded' : ''}` : '';
   list.replaceChildren(...selectedFilesForEncryption.map((file, index) => {
     const row = document.createElement('span');
     row.className = 'selected-file';
@@ -199,7 +239,7 @@ allowFileDrop(get('protect-file-label'), (files, containsDirectory) => {
   selectedFilesForEncryption = files;
   protectFiles.value = '';
   renderSelectedFiles();
-  senderStatus.textContent = `${files.length} file(s) selected.`;
+  senderStatus.textContent = '';
 });
 allowFileDrop(get('receive-file-label'), (files, containsDirectory) => {
   if (containsDirectory || files.length !== 1) {
@@ -211,11 +251,11 @@ allowFileDrop(get('receive-file-label'), (files, containsDirectory) => {
   selectedVaultId = undefined;
   selectedReceiveFile = files[0];
   receiveFile.value = '';
-  get('receive-source').textContent = 'Selected package: ' + selectedReceiveFile.name;
+  get('receive-source').textContent = selectedReceiveFile.name;
   showPublicMetadata(selectedReceiveFile);
 });
 
-sender.addEventListener('input', event => { if (event.target !== packageChoice) clearSenderOutput(); });
+sender.addEventListener('input', event => { if (!protectedResult.contains(event.target)) clearSenderOutput(); });
 sender.addEventListener('change', event => {
   if (event.target.id === 'protect-access') {
     get('protect-secret').value = '';
@@ -229,6 +269,7 @@ sender.addEventListener('reset', () => {
   get('protect-secret').removeAttribute('aria-invalid');
   renderSelectedFiles();
   queueMicrotask(updateOptions);
+  get('protect-advanced').open = false;
 });
 receiver.addEventListener('input', event => {
   if (event.target === get('receive-secret')) get('receive-secret').removeAttribute('aria-invalid');
@@ -239,8 +280,7 @@ receiveFile.addEventListener('change', () => {
   selectedVaultId = undefined;
   selectedReceiveFile = receiveFile.files[0];
   get('receive-source').textContent = selectedReceiveFile
-    ? 'Selected package: ' + selectedReceiveFile.name
-    : 'Choose a package file or select one from the Vault.';
+    ? selectedReceiveFile.name : '';
   showPublicMetadata(receiveFile.files[0]);
 });
 receiver.addEventListener('reset', () => {
@@ -248,7 +288,7 @@ receiver.addEventListener('reset', () => {
   selectedVaultId = undefined;
   selectedReceiveFile = undefined;
   get('receive-secret').removeAttribute('aria-invalid');
-  get('receive-source').textContent = 'Choose a package file or select one from the Vault.';
+  get('receive-source').textContent = '';
   showPublicMetadata();
   clearReceiverOutput();
 });
@@ -285,7 +325,7 @@ async function processSeparateBatch(state, run) {
       const secret = state.access === 'generated' ? generateAccessKey() : state.secret;
       const encrypted = await buildPackage([{ name: file.name, type: 'file', bytes, mime: file.type }], { mode: state.access, secret });
       if (run !== senderRun) return false;
-      state.prepared.push({ encrypted, key: state.access === 'generated' ? secret : '', name: `sample-${index + 1}.aesx` });
+      state.prepared.push({ encrypted, key: state.access === 'generated' ? secret : '', name: `${file.name}.aesx` });
       state.next = index + 1;
       state.status[index] = 'Encrypted';
       renderBatchProgress(state);
@@ -314,7 +354,8 @@ function finishPackages(prepared) {
   get('package-choice-label').hidden = packages.length < 2;
   showSelectedPackage();
   protectedResult.hidden = false;
-  senderStatus.textContent = packages.length + ' sample package(s) encrypted.';
+  senderStatus.textContent = '';
+  protectedResult.querySelector('h3').textContent = packages.length === 1 ? 'Ready to download' : `${packages.length} files ready`;
   recordActivity('Encrypt', 'Completed');
 }
 
@@ -398,7 +439,8 @@ sender.addEventListener('submit', async event => {
     } else {
       const secret = access === 'generated' ? generateAccessKey() : enteredSecret;
       const encrypted = await buildPackage(entries, { mode: access, secret });
-      prepared.push({ encrypted, key: access === 'generated' ? secret : '', name: 'sample.aesx' });
+      const name = type === 'text' ? 'message.aesx' : selectedFiles.length === 1 ? `${selectedFiles[0].name}.aesx` : 'files.aesx';
+      prepared.push({ encrypted, key: access === 'generated' ? secret : '', name });
     }
     if (run !== senderRun) return;
     finishPackages(prepared);
@@ -573,7 +615,7 @@ receiver.addEventListener('submit', async event => {
       restored.append(item);
     }
     restoredFiles.replaceChildren(restored);
-    receiverStatus.textContent = 'Package authenticated. ' + entries.length + ' item(s) restored.';
+    receiverStatus.textContent = `${entries.length} ${entries.length === 1 ? 'item' : 'items'} opened`;
     recordActivity('Receive', 'Completed');
   } catch (error) {
     if (run === receiverRun) {
@@ -656,14 +698,17 @@ function renderVault() {
   });
   visible.sort((a, b) => sort === 'label' ? a.label.localeCompare(b.label)
     : sort === 'oldest' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt);
-  get('vault-count').textContent = !vaultEntries.length ? 'No saved encrypted packages.'
-    : !visible.length ? 'No packages match your search.'
-      : `Showing ${visible.length} of ${vaultEntries.length} saved encrypted packages.`;
+  get('vault-count').textContent = !vaultEntries.length ? 'No saved files'
+    : !visible.length ? 'No matching files'
+      : `${visible.length} ${visible.length === 1 ? 'file' : 'files'}`;
   vaultList.replaceChildren(...visible.map(entry => {
     const item = document.createElement('li');
     item.dataset.vaultId = entry.id;
     const title = document.createElement('span');
-    title.textContent = entry.label + ' · ' + new Date(entry.createdAt).toLocaleDateString();
+    title.className = 'saved-file-name';
+    const name = document.createElement('strong'); name.textContent = entry.label;
+    const date = document.createElement('small'); date.textContent = new Date(entry.createdAt).toLocaleDateString();
+    title.append(name, date);
     const exportButton = document.createElement('button');
     exportButton.type = 'button';
     exportButton.className = 'secondary';
@@ -677,8 +722,8 @@ function renderVault() {
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'secondary';
-    open.textContent = 'Open in Receive';
-    open.setAttribute('aria-label', 'Open ' + entry.label + ' in Receive');
+    open.textContent = 'Open';
+    open.setAttribute('aria-label', 'Open ' + entry.label);
     open.addEventListener('click', () => {
       clearReceiverOutput();
       receiveFile.value = '';
@@ -687,10 +732,9 @@ function renderVault() {
       selectedVaultId = entry.id;
       get('receive-secret').value = '';
       get('receive-secret').removeAttribute('aria-invalid');
-      get('receive-source').textContent = 'Selected Vault package: ' + entry.label;
+      get('receive-source').textContent = entry.label;
       showPublicMetadata(selectedVaultPackage);
-      get('receive-secret').focus();
-      get('receive-secret').scrollIntoView({ block: 'center' });
+      navigateTo('receive', get('receive-secret'));
     });
     const rename = document.createElement('button');
     rename.type = 'button';
@@ -745,7 +789,7 @@ function renderVault() {
           committed = true;
           if (selectedVaultId === entry.id) {
             if (existing) {
-              get('receive-source').textContent = 'Selected Vault package: ' + newLabel;
+              get('receive-source').textContent = newLabel;
             } else {
               clearVaultSelection();
             }
@@ -796,10 +840,6 @@ async function refreshVault() {
 
 get('vault-search').addEventListener('input', renderVault);
 get('vault-sort').addEventListener('change', renderVault);
-get('vault-view').addEventListener('change', event => {
-  get('vault-packages').hidden = event.target.value === 'history';
-  get('vault-history').hidden = event.target.value === 'packages';
-});
 get('vault-clear').addEventListener('click', async () => {
   const ids = vaultEntries.map(entry => entry.id);
   if (!ids.length || !confirm('Remove the saved encrypted packages known to this tab, including any hidden by filters? Protected keys and packages saved in other tabs afterward are kept.')) return;
@@ -825,7 +865,7 @@ get('vault-save').addEventListener('click', async () => {
   if (button.disabled) return;
   const item = currentPackage();
   if (!item) return;
-  const label = get('vault-label').value.trim() || 'Sample package';
+  const label = get('vault-label').value.trim() || 'Encrypted file';
   button.disabled = true;
   let committed = false;
   try {
@@ -836,8 +876,10 @@ get('vault-save').addEventListener('click', async () => {
     committed = true;
     await refreshVault();
     vaultStatus.textContent = 'Ciphertext saved on this device.';
+    get('save-file-status').textContent = 'Saved ✓';
   } catch {
     vaultStatus.textContent = committed ? 'Ciphertext was saved, but the Vault could not refresh. Reload before saving again.' : 'Could not save to the browser Vault. You can download the package instead.';
+    get('save-file-status').textContent = committed ? 'Saved. Reload the list to refresh it.' : 'Could not save. Download the file instead.';
   } finally {
     button.disabled = false;
   }
@@ -898,8 +940,8 @@ function setActiveKey(key, description) {
 }
 
 get('make-local-key').addEventListener('click', () => {
-  setActiveKey(generateAccessKey(), 'Generated locally. Active in this page.');
-  keyCenterStatus.textContent = 'Unlock key generated.';
+  setActiveKey(generateAccessKey(), 'Key ready');
+  keyCenterStatus.textContent = '';
 });
 get('clear-local-key').addEventListener('click', () => {
   if (localKey && get('protect-secret').value === localKey) {
@@ -917,8 +959,9 @@ get('use-local-key').addEventListener('click', () => {
   get('protect-access').value = 'key';
   get('protect-secret').value = localKey;
   updateOptions();
-  get('protect-secret').focus();
-  keyCenterStatus.textContent = 'Unlock key selected for the sender form.';
+  get('protect-advanced').open = true;
+  navigateTo('protect', get('protect-secret'));
+  keyCenterStatus.textContent = '';
 });
 
 let protectedKeys = [];
@@ -961,6 +1004,11 @@ for (const id of ['protected-key-label', 'protected-key-password', 'protected-ke
 async function refreshProtectedKeys() {
   protectedKeys = await vaultOperation('readonly', store => store.getAll(), 'protectedKeys');
   protectedKeyList.replaceChildren(...protectedKeys.map(key => new Option(key.label, key.id)));
+  const controls = get('saved-key-controls');
+  const heldFocus = controls.contains(document.activeElement);
+  controls.hidden = !protectedKeys.length;
+  get('no-saved-keys').hidden = Boolean(protectedKeys.length);
+  if (!protectedKeys.length && heldFocus) get('make-local-key').focus();
   get('unlock-protected-key').disabled = !protectedKeys.length;
   get('remove-protected-key').disabled = !protectedKeys.length;
   get('clear-protected-keys').disabled = !protectedKeys.length;

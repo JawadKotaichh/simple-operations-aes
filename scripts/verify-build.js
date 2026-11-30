@@ -9,7 +9,7 @@ for(const [name,expected] of Object.entries(manifest.files)){
 }
 const html=await readFile('dist/index.html','utf8');
 for(const marker of ['id="message"','id="key"','id="round-buttons"','id="key-buttons"','src="/src/app.js"']) assert.ok(html.includes(marker),`Missing ${marker}`);
-for (const route of ['lab', 'academy', 'playground', 'protect', 'help']) {
+for (const route of ['lab', 'academy', 'playground', 'protect', 'saved', 'keys', 'help']) {
  assert.equal(manifest.files[`${route}/index.html`], manifest.files['index.html'], `Missing static page for ${route}`);
 }
 const worker = await readFile('dist/sw.js', 'utf8');

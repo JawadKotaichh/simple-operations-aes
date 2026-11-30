@@ -21,7 +21,9 @@ Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Press `Ctrl+C` to stop the 
 | `/lab` | Trace AES-128 encryption round by round, inspect individual bytes, and review all 11 round keys and 44 expanded words. `/showcase` and `/explore` also open the Lab. |
 | `/academy` | Work through nine lessons with computed examples, practice exercises, and a mastery challenge. |
 | `/playground` | Run a trace, compare two executions, and measure the effect of flipping a bit. |
-| `/protect` | Encrypt and open sample text or files with draft AESX packages. Manage local sample packages and keys. |
+| `/protect` | Encrypt text or files with a password, or open an AESX file. Key and batch options are under Advanced. |
+| `/saved` | Search, open, download, rename, import, and remove encrypted files saved in this browser. |
+| `/keys` | Generate or import a key, save it with password protection, or unlock an existing saved key. |
 | `/help` | Find tool guidance and reference verification. |
 
 For a quick lab check, enter the message `00112233445566778899AABBCCDDEEFF` and key `000102030405060708090A0B0C0D0E0F` in hex. Select **Compute trace**. The expected ciphertext is `69C4E0D86A7B0430D8CDB78070B4C55A`. Follow the full instructor walkthrough in the [Project 6 evaluator guide](docs/academic/evaluator-guide.md).
@@ -32,6 +34,7 @@ For a quick lab check, enter the message `00112233445566778899AABBCCDDEEFF` and 
 npm run verify
 npx playwright install chromium
 npm run test:browser
+npm run test:protect
 ```
 
 `npm run verify` runs syntax checks, lint, type checking, unit tests, and static build integrity checks. The Playwright suite covers navigation, keyboard interaction, accessibility scans, offline behavior, and sample AESX round trips. It refreshes the captures in `docs/releases/screenshots/`. On Windows with Microsoft Edge installed, set `$env:HEXFIELD_BROWSER_CHANNEL = 'msedge'` before running the browser suite to use Edge.

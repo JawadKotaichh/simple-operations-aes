@@ -4,6 +4,8 @@ const pages = new Map([
   ['/academy', { name: 'Academy', section: 'academy' }],
   ['/playground', { name: 'Playground', section: 'playground' }],
   ['/protect', { name: 'Encrypt & Open', section: 'protect' }],
+  ['/saved', { name: 'Saved files', section: 'saved' }],
+  ['/keys', { name: 'Keys', section: 'keys' }],
   ['/help', { name: 'Help', section: 'about' }],
 ]);
 const aliases = new Map([['/index.html', '/'], ['/showcase', '/lab'], ['/explore', '/lab']]);
@@ -44,10 +46,11 @@ function showPage({ focus = false, focusTarget } = {}) {
   }
   document.title = path === '/' ? 'HEXFIELD' : page.name + ' · HEXFIELD';
   document.querySelector('.skip-link').href = path + '#' + page.section;
+  const mainPath = path === '/saved' || path === '/keys' ? '/protect' : path;
   for (const nav of document.querySelectorAll('header nav, .mobile-nav')) {
     const links = Array.from(nav.querySelectorAll('a'));
     const selected = links.find(link => link.hash && link.hash === location.hash && pagePath(link.pathname) === path)
-      ?? links.find(link => !link.hash && pagePath(link.pathname) === path);
+      ?? links.find(link => !link.hash && pagePath(link.pathname) === mainPath);
     for (const link of links) {
       if (link === selected) link.setAttribute('aria-current', 'location');
       else link.removeAttribute('aria-current');
@@ -58,6 +61,7 @@ function showPage({ focus = false, focusTarget } = {}) {
     onPageChange?.(path);
   }
 
+  window.dispatchEvent(new CustomEvent('hexfield:navigation', { detail: { path, hash: location.hash } }));
   const target = focusTarget ?? anchor ?? document.getElementById(page.section);
   if (focus) {
     if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) target.tabIndex = -1;

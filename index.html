@@ -1,189 +1,245 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HEXFIELD — Project Showcase</title><link rel="stylesheet" href="/style.css"></head>
-<body><a class="skip-link" href="/#home">Skip to main content</a><header><a class="brand" href="/"><span>✳</span> HEXFIELD</a><nav aria-label="Main navigation"><a href="/lab">Lab</a><a href="/academy">Academy</a><a href="/playground">Playground</a><a href="/protect">Encrypt &amp; Open</a><a href="/help">Help</a></nav><button type="button" id="open-search" class="header-search" aria-haspopup="dialog" aria-controls="tool-search"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.75" cy="10.75" r="5.75"/><path d="m15 15 4 4"/></svg>Search</button><button type="button" id="theme-toggle" class="icon-control theme-toggle" aria-label="Switch to light theme" title="Switch to light theme"><span class="theme-sun"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg></span><span class="theme-moon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.9 13.35A9 9 0 0 1 10.65 3.1a9 9 0 1 0 10.25 10.25Z"/></svg></span></button><span class="badge">AES-128 / PROJECT 06</span></header>
-<nav class="mobile-nav" aria-label="Mobile navigation"><a href="/lab">Lab</a><a href="/academy">Learn</a><a href="/playground">Experiment</a><a href="/protect">Encrypt &amp; Open</a><details><summary>More</summary><div><a href="/protect#key-center">Key Center</a><a href="/protect#vault">Vault</a><a href="/help">Help</a></div></details></nav>
-<dialog id="tool-search" aria-label="Search HEXFIELD">
-<div class="search-panel">
-<div class="search-bar"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.75" cy="10.75" r="5.75"/><path d="m15 15 4 4"/></svg><input id="tool-query" type="search" aria-label="Search tools and concepts" placeholder="Search tools and concepts" aria-controls="tool-matches" autocomplete="off" autofocus>
-<form method="dialog"><button class="icon-control search-close" aria-label="Close search" title="Close search"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form></div>
-<ul id="tool-matches" aria-label="Search results"></ul>
-<p id="search-empty" role="status" hidden>No results. Try Lab, Academy, or Vault.</p>
-</div>
-</dialog>
-<main id="top"><section id="home" class="hero active-page" data-page="/"><div><p class="eyebrow">THE CRYPTOGRAPHY WORKSHOP / 01</p><h1>See what happens <em>inside AES.</em></h1><p>Follow a single block from plaintext to ciphertext. Inspect every round and every expanded key, byte by byte.</p><a class="primary link" href="/lab">Open AES Lab</a><nav class="goal-links" aria-label="Choose a goal"><a href="/academy">Learn AES</a><a href="/playground">Experiment</a><a href="/protect">Protect sample data</a></nav></div><div class="hero-mark" aria-hidden="true">✳<small>16 BYTES<br>10 ROUNDS<br>ONE BLOCK</small></div></section>
-<section data-page="/lab" id="showcase" tabindex="-1"><div class="section-head"><div><p class="eyebrow">PROJECT 06 / AES-128</p><h2>Project Showcase<span>.</span></h2><p>Enter a 16-byte message and key in hex or ASCII. Inputs stay <span class="keep-together">in your browser.</span></p></div></div>
-<div class="mode-bar"><button type="button" id="guided" aria-pressed="false">Guided presentation</button><button type="button" id="free" aria-pressed="true">Free testing</button></div><div id="guide" hidden><strong>Guided walkthrough</strong><p id="guide-text" aria-live="polite"></p><button type="button" id="guide-prev">← Previous</button> <button type="button" id="guide-next">Next →</button></div>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HEXFIELD</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<a class="skip-link" href="/#home">Skip to main content</a>
+<header>
+  <a class="brand" href="/"><span aria-hidden="true">✳</span> HEXFIELD</a>
+  <nav aria-label="Main navigation">
+    <a href="/lab">Lab</a><a href="/academy">Academy</a><a href="/playground">Playground</a><a href="/protect">Encrypt &amp; Open</a><a href="/help">Help</a>
+  </nav>
+  <button type="button" id="theme-toggle" class="icon-control theme-toggle" aria-label="Switch to light theme" title="Switch to light theme">
+    <span class="theme-sun"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg></span>
+    <span class="theme-moon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.9 13.35A9 9 0 0 1 10.65 3.1a9 9 0 1 0 10.25 10.25Z"/></svg></span>
+  </button>
+</header>
+<nav class="mobile-nav" aria-label="Mobile navigation"><a href="/lab">Lab</a><a href="/academy">Learn</a><a href="/playground">Experiment</a><a href="/protect">Encrypt &amp; Open</a><details><summary>More</summary><div><a href="/saved">Saved files</a><a href="/keys">Keys</a><a href="/help">Help</a></div></details></nav>
+<main id="top">
+<section id="home" class="hero active-page" data-page="/">
+  <div><h1>See what happens <em>inside AES.</em></h1><a class="primary link" href="/lab">Open AES Lab <span aria-hidden="true">↗</span></a></div>
+  <div class="hero-mark" aria-hidden="true"><span>✳</span></div>
+</section>
+<section data-page="/lab" id="showcase" tabindex="-1">
+<div class="page-heading"><h2>AES Lab</h2><div class="mode-bar" role="group" aria-label="Lab experience"><button type="button" id="free" aria-pressed="true">Explore</button><button type="button" id="guided" aria-pressed="false">Guided</button></div></div>
+<div id="guide" hidden><p id="guide-text" aria-live="polite"></p><button type="button" id="guide-prev">← Previous</button><button type="button" id="guide-next">Next →</button></div>
 <form id="form" novalidate>
   <div class="inputs">
     <div class="lab-input">
-      <label>Message format <select id="message-format" class="lab-format"><option value="hex">Hexadecimal</option><option value="ascii">ASCII text</option></select></label>
-      <label id="message-hex-field">Message <small>16 BYTES / 32 HEX DIGITS</small><input id="message" value="00112233445566778899AABBCCDDEEFF" autocomplete="off" spellcheck="false" aria-describedby="message-error"></label>
-      <label id="message-ascii-field" hidden>Message <small>16 PRINTABLE ASCII CHARACTERS</small><input id="message-ascii" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="message-ascii-preview message-error" disabled></label>
+      <label class="format-control"><span class="sr-only">Message format</span><select id="message-format" class="lab-format"><option value="hex">HEX</option><option value="ascii">ASCII</option></select></label>
+      <label id="message-hex-field">Message<input id="message" value="00112233445566778899AABBCCDDEEFF" autocomplete="off" spellcheck="false" aria-describedby="message-error" maxlength="32"></label>
+      <label id="message-ascii-field" hidden>Message<input id="message-ascii" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="message-ascii-preview message-error" disabled></label>
       <p id="message-ascii-preview" class="ascii-preview" hidden></p>
       <span class="error" id="message-error"></span>
     </div>
     <div class="lab-input">
-      <label>Key format <select id="key-format" class="lab-format"><option value="hex">Hexadecimal</option><option value="ascii">ASCII text</option></select></label>
-      <label id="key-hex-field">Key <small>16 BYTES / 32 HEX DIGITS</small><input id="key" value="000102030405060708090A0B0C0D0E0F" autocomplete="off" spellcheck="false" aria-describedby="key-error"></label>
-      <label id="key-ascii-field" hidden>Key <small>16 PRINTABLE ASCII CHARACTERS</small><input id="key-ascii" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="key-ascii-preview key-error" disabled></label>
+      <label class="format-control"><span class="sr-only">Key format</span><select id="key-format" class="lab-format"><option value="hex">HEX</option><option value="ascii">ASCII</option></select></label>
+      <label id="key-hex-field">Key<input id="key" value="000102030405060708090A0B0C0D0E0F" autocomplete="off" spellcheck="false" aria-describedby="key-error" maxlength="32"></label>
+      <label id="key-ascii-field" hidden>Key<input id="key-ascii" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="key-ascii-preview key-error" disabled></label>
       <p id="key-ascii-preview" class="ascii-preview" hidden></p>
       <span class="error" id="key-error"></span>
     </div>
   </div>
   <div class="lab-form-actions">
-    <button class="text-button" type="button" id="reset-reference" aria-label="Reset to reference example" title="Reset to reference example">Reset</button>
+    <button class="secondary" type="button" id="reset-reference" aria-label="Reset to reference example" title="Reset to reference example">Reset</button>
     <button class="primary" type="submit">Run AES</button>
   </div>
   <span id="status" role="status"></span>
 </form>
-<div id="results" hidden><div class="result-line"><span>CIPHERTEXT / ROUND 10 / HEX</span><output id="ciphertext"></output></div><div class="panels"><article><div class="panel-title"><div><p class="eyebrow">01 / ENCRYPTION TRACE</p><h3>Round state</h3></div><span>4 × 4</span></div><p>Select a round, operation, or byte to inspect the computed state.</p><div id="round-buttons" class="selectors" role="group" aria-label="Select round"></div><div class="round-navigation" role="group" aria-label="Step through rounds"><button class="secondary icon-control" type="button" id="round-prev" aria-label="Previous round" title="Previous round"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button><h4 id="round-label" aria-live="polite"></h4><button class="secondary icon-control" type="button" id="round-next" aria-label="Next round" title="Next round"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button></div><p><a href="/playground#comparison" id="return-comparison" hidden>Return to comparison</a></p>
-<label for="lab-mode">Lab mode</label>
-<select id="lab-mode"><option>Explore</option><option>Watch</option><option>Deep Dive</option></select>
-<div id="playback" class="lab-controls" hidden>
+<div id="results" hidden>
+<div class="result-line"><span>Ciphertext</span><output id="ciphertext"></output></div>
+<div class="panels">
+<article class="trace-panel">
+<div class="panel-title"><h3>Encryption</h3><button type="button" id="replay-operation" class="secondary icon-control" aria-label="Replay operation" title="Replay operation">↻</button></div>
+<div id="round-buttons" class="selectors" role="group" aria-label="Select round"></div>
+<div class="round-navigation" role="group" aria-label="Step through rounds">
+  <button class="secondary icon-control" type="button" id="round-prev" aria-label="Previous round" title="Previous round">←</button><h4 id="round-label" aria-live="polite"></h4><button class="secondary icon-control" type="button" id="round-next" aria-label="Next round" title="Next round">→</button>
+</div>
+<a href="/playground#comparison" id="return-comparison" hidden>Return to comparison</a>
+<div class="trace-toolbar">
+<label class="sr-only" for="lab-mode">Lab mode</label>
+<select id="lab-mode"><option>Explore</option><option selected>Watch</option></select>
+<div id="playback" class="lab-controls">
 <button class="secondary icon-control" type="button" id="play-back" aria-label="Previous operation" title="Previous operation"><span class="control-icon icon-step icon-step-back" aria-hidden="true"></span></button>
 <button class="secondary icon-control" type="button" id="play-toggle" aria-pressed="false" aria-label="Play" title="Play"><span class="control-icon icon-playback" aria-hidden="true"></span></button>
 <button class="secondary icon-control" type="button" id="play-forward" aria-label="Next operation" title="Next operation"><span class="control-icon icon-step" aria-hidden="true"></span></button>
 <button class="secondary icon-control" type="button" id="play-reset" aria-label="Restart" title="Restart"><span class="control-icon icon-restart" aria-hidden="true">↺</span></button>
-<label>Speed <select id="play-speed"><option value="1800">Slow</option><option value="1000" selected>Normal</option></select></label>
+<label><span class="sr-only">Speed</span><select id="play-speed"><option value="2600">0.6×</option><option value="1700" selected>1×</option></select></label>
 </div>
-<label for="stage-select">Operation</label> <select id="stage-select"></select>
+<label for="stage-select" class="sr-only">Operation</label><select id="stage-select"></select>
+</div>
 <div class="lab-instrument">
-  <div class="lab-state"><h4>State matrix</h4><div id="round-matrix"></div><code id="round-hex"></code></div>
-  <div class="lab-inspection"><h4>Selected byte</h4><span id="inspected-byte-value" aria-hidden="true"></span><p id="byte-inspector" class="note" aria-live="polite"></p><div id="xor-inspector" hidden></div><p id="active-round-key-label"></p><code id="active-round-key"></code><a href="/academy" id="lab-try-concept">Try this concept in Academy</a></div>
+  <div class="operation-flow" id="operation-flow">
+    <div class="flow-matrix"><span class="matrix-label">Input</span><div id="operation-input"></div></div>
+    <div class="operation-gate"><span id="operation-symbol" aria-hidden="true">⊕</span><span id="operation-name">AddRoundKey</span></div>
+    <div class="flow-matrix lab-state"><span class="matrix-label">Output</span><div id="round-matrix"></div></div>
+    <div id="byte-motion" aria-hidden="true"></div>
+  </div>
+  <code id="round-hex" class="sr-only"></code>
+  <details class="lab-inspection"><summary>Byte details</summary><span id="inspected-byte-value" aria-hidden="true"></span><p id="byte-inspector" class="note" aria-live="polite"></p><div id="xor-inspector" hidden></div><p id="active-round-key-label"></p><code id="active-round-key"></code><details id="sbox-reference" hidden><summary>S-box</summary><div id="sbox-grid"></div></details><a href="/academy" id="lab-try-concept">Practice ↗</a></details>
 </div>
-<div id="deep-dive" hidden><h4>Before this operation</h4><div id="before-matrix"></div><p id="before-note"></p><details id="sbox-reference" hidden><summary>Inspect the Rijndael S-box</summary><div id="sbox-grid"></div></details></div><p id="operations" class="note"></p></article><article><div class="panel-title"><div><p class="eyebrow">02 / KEY EXPANSION</p><h3>Round key</h3></div><span>4 × 4</span></div><p>Each key contains four expanded 32-bit words.</p><div id="key-buttons" class="selectors" role="group" aria-label="Select round key"></div><h4 id="key-label" aria-live="polite"></h4><div id="key-matrix"></div><code id="key-hex"></code><details><summary>View all 44 expanded words</summary><p>Select a word to inspect its derivation. Four words form each of the 11 round keys (44 words total).</p><label>Word display <select id="word-layout"><option value="words">Word by word</option><option value="rounds">Group by round key</option></select></label><div id="words" class="words" role="group" aria-label="Expanded key words"></div><div id="selected-word" aria-live="polite"></div><button type="button" class="secondary" id="copy-word">Copy selected word</button><p id="copy-word-status" role="status"></p><a href="/academy" id="lab-try-keys">Practise key expansion in Academy</a><p class="note">For each word, XOR the word four positions earlier with the preceding word. Every fourth word first applies RotWord, SubWord and Rcon.</p><div id="derivation" class="derivation"></div></details></article></div></div></section>
-<section data-page="/academy" id="academy" class="academy"><p class="eyebrow">LEARN / 02</p><h2>Learn AES<span>.</span></h2><p>Build an understanding one concept at a time. Your answers are checked locally.</p><p><span>Lesson progress saves on this device.</span> <button type="button" id="clear-progress" class="text-button">Clear progress</button> <span id="progress-status" role="status"></span></p><div class="academy-layout"><div><p id="academy-score" role="status"></p><div id="academy-remediation" role="group" aria-label="Suggested practice"></div><div id="lesson-list" class="lesson-list" aria-label="Learning modules"></div></div><article><p class="eyebrow" id="lesson-number"></p><h3 id="lesson-title"></h3><div id="lesson-stages" role="group" aria-label="Lesson activity" class="selectors">
-<button type="button" data-part="learn" aria-pressed="true">Learn</button>
-<button type="button" data-part="watch" aria-pressed="false">Watch</button>
-<button type="button" data-part="try" aria-pressed="false">Try</button>
-<button class="icon-control" type="button" data-part="review" aria-pressed="false" aria-label="Review" title="Review"><span class="control-icon icon-review" aria-hidden="true"></span></button>
+<p id="operations" class="sr-only"></p>
+</article>
+<article class="key-panel">
+<div class="panel-title"><h3>Key expansion</h3><button type="button" id="key-play" class="secondary icon-control" aria-label="Play key expansion" title="Play key expansion" aria-pressed="false"><span class="control-icon icon-playback" aria-hidden="true"></span></button></div>
+<div id="key-buttons" class="selectors" role="group" aria-label="Select round key"></div>
+<h4 id="key-label" aria-live="polite"></h4><div id="key-matrix"></div><code id="key-hex" class="sr-only"></code>
+<div id="key-flow" class="key-flow"></div>
+<details><summary>Expanded words</summary>
+<label>Layout <select id="word-layout"><option value="words">Words</option><option value="rounds">Round keys</option></select></label>
+<div id="words" class="words" role="group" aria-label="Expanded key words"></div><div id="selected-word" aria-live="polite"></div>
+<button type="button" class="secondary" id="copy-word">Copy word</button><p id="copy-word-status" role="status"></p><a href="/academy" id="lab-try-keys">Practice ↗</a>
+<details><summary>Derivation</summary><div id="derivation" class="derivation"></div></details>
+</details>
+</article>
+</div></div></section>
+<section data-page="/academy" id="academy" class="academy">
+<div class="page-heading"><h2>Academy</h2><button type="button" id="clear-progress" class="secondary icon-control" aria-label="Reset learning progress" title="Reset progress">↺</button></div>
+<span id="progress-status" role="status" class="sr-only"></span>
+<div class="academy-layout"><aside><div id="academy-score" role="status"></div><div id="academy-remediation" role="group" aria-label="Suggested practice"></div><div id="lesson-list" class="lesson-list" aria-label="Learning modules"></div></aside>
+<article class="lesson-card"><p id="lesson-number" class="sr-only"></p><h3 id="lesson-title"></h3>
+<div id="lesson-stages" role="group" aria-label="Lesson progress">
+<span data-part="learn">Learn</span><span data-part="watch">Watch</span><span data-part="try">Try</span><span data-part="review">Review</span>
 </div>
-<p id="lesson-body"></p><div id="lesson-detail"></div><p><a href="/lab#round-label" id="lesson-return-lab" hidden>Return to previous Lab view</a></p>
+<p id="lesson-body"></p><details id="lesson-detail"><summary>Go deeper</summary><div id="lesson-detail-content"></div></details><a href="/lab#round-label" id="lesson-return-lab" hidden>Return to Lab ↗</a>
 <div id="lesson-watch" hidden><p id="lesson-example" class="lesson-example"></p><label id="lesson-round-picker" hidden>Example round <select id="lesson-round"></select></label><p id="lesson-computed"></p><div id="lesson-matrix"></div><div id="inverse-lesson" hidden><label>Inverse operation <select id="inverse-step"></select></label><div id="inverse-matrix"></div><button type="button" class="secondary" id="round-trip">Check reference round trip</button><p id="round-trip-result" role="status"></p></div><a href="/lab#round-label" id="lesson-lab">Inspect in Lab</a></div>
 <p id="lesson-review" role="status" hidden></p><button type="button" class="secondary" id="lesson-review-practice" hidden>Practise this topic again</button>
-<button type="button" class="secondary" id="lesson-next" hidden>Next module</button><a id="lesson-challenge" href="#mastery-challenge" hidden>Go to mastery challenge</a>
+<div class="lesson-pagination"><button type="button" class="secondary" id="lesson-previous">← Previous</button><button type="button" class="primary" id="lesson-next">Next →</button></div>
+<a id="lesson-challenge" href="#mastery-challenge" hidden>Mastery challenge →</a>
 <form id="quiz" hidden><fieldset><legend id="quiz-question"></legend><div id="quiz-answers"></div></fieldset><button type="submit" class="primary">Check answer</button> <button type="button" id="quiz-hint" class="secondary">Show hint</button><p id="hint-text"></p><p id="quiz-result" role="status"></p></form><form id="practice-form" hidden><h4>Apply the concept</h4><label><span id="practice-question"></span><input id="practice-answer" autocomplete="off" spellcheck="false" aria-describedby="practice-hint-text practice-result"></label><button class="secondary" type="submit">Check practice</button><button class="secondary" id="new-practice" type="button" hidden>New example</button><button class="secondary" id="practice-hint" type="button">Show practice hint</button><button class="secondary" id="practice-solution" type="button">Show worked solution</button><p id="practice-hint-text" role="status"></p><p id="practice-result" role="status"></p></form><div id="state-builder" hidden><h4>Build the AES state</h4><p>Place the reference bytes in order. Select a cell with a mouse or keyboard; the state fills down each column.</p><p id="state-builder-next" role="status"></p><div id="state-builder-grid"></div><button type="button" class="secondary" id="state-builder-reset">Reset state exercise</button></div><form id="binary-practice" hidden><h4>Convert binary to hexadecimal</h4><label><span id="binary-question"></span><input id="binary-answer" autocomplete="off" spellcheck="false" maxlength="2" aria-describedby="binary-hint binary-result"></label><button class="secondary" type="submit">Check binary conversion</button><button class="secondary" id="binary-new" type="button">New binary example</button><button class="secondary" id="binary-hint-button" type="button">Show binary hint</button><button class="secondary" id="binary-solution" type="button">Show binary solution</button><p id="binary-hint" role="status"></p><p id="binary-result" role="status"></p></form><form id="field-practice" hidden><h4>Multiply in the AES field</h4><label>Coefficient <select id="field-factor"><option value="2">02</option><option value="3">03</option></select></label><label><span id="field-question"></span><input id="field-answer" autocomplete="off" spellcheck="false" aria-describedby="field-hint field-result"></label><button type="submit" class="secondary">Check field answer</button><button type="button" class="secondary" id="field-new">New field example</button><button type="button" class="secondary" id="field-show-hint">Show field hint</button><button type="button" class="secondary" id="field-solution">Show field solution</button><p id="field-hint" role="status"></p><p id="field-result" role="status"></p></form><form id="shift-practice" hidden><fieldset><legend>Choose how many positions each row rotates left</legend><div id="shift-controls"></div></fieldset><button class="secondary" type="submit">Check row rotations</button><button class="secondary" type="button" id="shift-reset">Reset row rotations</button><button class="secondary" type="button" id="shift-hint-button">Show rotation hint</button><button class="secondary" type="button" id="shift-solution">Show rotation solution</button><p id="shift-hint" role="status"></p><p id="shift-result" role="status"></p><div id="shift-output"></div></form><form id="sbox-practice" hidden><h4>Complete a SubBytes state</h4><p>Four values are missing from the substituted reference plaintext. Each input's label identifies its original byte.</p><div id="sbox-practice-grid"></div><button type="submit" class="secondary">Check SubBytes state</button><button type="button" class="secondary" id="sbox-practice-new">New missing cells</button><button type="button" class="secondary" id="sbox-practice-hint-button">Show SubBytes hint</button><button type="button" class="secondary" id="sbox-practice-solution">Show SubBytes solution</button><p id="sbox-practice-hint" role="status"></p><p id="sbox-practice-result" role="status"></p></form><form id="inverse-practice" hidden><h4>Choose the inverse operation</h4><label><span id="inverse-question"></span><select id="inverse-answer" aria-describedby="inverse-hint inverse-result"><option value="">Choose an operation</option><option value="AddRoundKey">AddRoundKey</option><option value="InvSubBytes">InvSubBytes</option><option value="InvShiftRows">InvShiftRows</option><option value="InvMixColumns">InvMixColumns</option></select></label><button class="secondary" type="submit">Check inverse operation</button><button class="secondary" type="button" id="inverse-new">New inverse example</button><button class="secondary" type="button" id="inverse-hint-button">Show inverse hint</button><button class="secondary" type="button" id="inverse-solution">Show inverse solution</button><p id="inverse-hint" role="status"></p><p id="inverse-result" role="status"></p></form><form id="order-practice" hidden><fieldset><legend id="order-question"></legend><div id="order-controls"></div></fieldset><button class="secondary" type="submit">Check round order</button><button class="secondary" type="button" id="order-new">New round example</button><button class="secondary" type="button" id="order-hint-button">Show round hint</button><button class="secondary" type="button" id="order-solution">Show round solution</button><p id="order-hint" role="status"></p><p id="order-result" role="status"></p></form><form id="diagnosis-practice" hidden><h4>Find the incorrect trace byte</h4><p>Compare the public reference round 1 state with a submitted state containing exactly one changed byte. Bytes are indexed from zero in serialized order.</p><p>Expected: <code id="diagnosis-expected"></code></p><p>Submitted: <code id="diagnosis-submitted"></code></p><label>Incorrect byte index (0–15)<input id="diagnosis-answer" type="number" min="0" max="15" step="1" aria-describedby="diagnosis-hint diagnosis-result"></label><button class="secondary" type="submit">Check trace diagnosis</button><button class="secondary" type="button" id="diagnosis-new">New trace example</button><button class="secondary" type="button" id="diagnosis-hint-button">Show trace hint</button><button class="secondary" type="button" id="diagnosis-solution">Show trace solution</button><p id="diagnosis-hint" role="status"></p><p id="diagnosis-result" role="status"></p></form></article></div><article id="mastery-challenge">
-<h3>From Key to Ciphertext</h3>
-<p>Start with the standard Project 6 example. Answer all ten questions; the mastery target is 85%. After scoring, start a fresh challenge to practise with new values.</p>
-<form id="challenge-form"><div id="challenge-questions"></div><button class="primary" id="score-challenge" type="submit">Score challenge</button> <button class="secondary" id="new-challenge" type="button">Start fresh challenge</button><p id="challenge-score" role="status"></p></form>
-</article></section><section data-page="/playground" id="playground" class="playground"><p class="eyebrow">EXPERIMENT / 02</p><h2>The Playground<span>.</span></h2><p>Compare two AES executions. Change one bit to see how differences spread across rounds.</p><div class="lab-controls">
-<button class="secondary" type="button" id="save-recipe">Save public bit-flip recipe</button>
-<label>Saved public recipes <select id="saved-recipes"></select></label>
-<button class="secondary" type="button" id="load-recipe">Load recipe</button>
-<button class="secondary" type="button" id="remove-recipe">Remove recipe</button>
-<button class="secondary" type="button" id="clear-recipes">Clear saved recipes</button>
-<label>Second public recipe <select id="second-recipe"></select></label>
-<button class="secondary" type="button" id="compare-recipes">Compare saved recipes</button>
+<div class="challenge-heading"><h3>Mastery challenge</h3><span id="challenge-position" aria-live="polite">1 / 10</span></div>
+<div class="challenge-progress" id="challenge-progress" aria-hidden="true"></div>
+<details class="challenge-reference"><summary>Reference block</summary><code>Message · 00112233445566778899AABBCCDDEEFF</code><code>Key · 000102030405060708090A0B0C0D0E0F</code></details>
+<form id="challenge-form"><div id="challenge-questions"></div><div class="challenge-navigation"><button type="button" class="secondary" id="challenge-previous">← Previous</button><button type="button" class="secondary" id="challenge-next">Next →</button><button class="primary" id="score-challenge" type="submit" hidden>Check answers</button></div><button class="text-button" id="new-challenge" type="button">Restart</button><p id="challenge-score" role="status"></p></form>
+</article></section>
+<section data-page="/playground" id="playground" class="playground">
+<h2>Playground</h2>
+<div class="playground-toolbar">
+<div class="mode-bar" role="group" aria-label="Experiment mode"><button type="button" data-mode="single" aria-pressed="false">Single run</button><button type="button" data-mode="compare" aria-pressed="true">Compare</button></div>
 </div>
-<p id="recipe-status" role="status">Recipes store only the public reference, the changed field, and the bit position.</p><p>Check execution A against a published example separately from the avalanche comparison.</p><button type="button" id="load-comparison-reference" class="secondary">Load public reference into A</button> <button type="button" id="check-comparison-reference" class="secondary">Check A against reference</button><p id="comparison-reference-status" role="status"></p><label>Playground mode <select id="experiment-mode"><option value="single">Single Run</option><option value="compare" selected>Compare</option><option value="avalanche">Avalanche</option></select></label><form id="compare-form" novalidate><div class="inputs"><label>Message A <small>32 HEX CHARACTERS</small><input id="msg-a" aria-describedby="compare-status" value="00112233445566778899AABBCCDDEEFF" spellcheck="false"></label><label>Key A <small>32 HEX CHARACTERS</small><input id="key-a" aria-describedby="compare-status" value="000102030405060708090A0B0C0D0E0F" spellcheck="false"></label><label>Message B <small>32 HEX CHARACTERS</small><input id="msg-b" aria-describedby="compare-status" value="01112233445566778899AABBCCDDEEFF" spellcheck="false"></label><label>Key B <small>32 HEX CHARACTERS</small><input id="key-b" aria-describedby="compare-status" value="000102030405060708090A0B0C0D0E0F" spellcheck="false"></label></div><button class="primary" type="submit">Compare traces ↗</button> <button type="button" id="flip-bit" class="secondary">Flip selected bit</button>
-<div class="avalanche-settings">
+<label class="sr-only">Playground mode <select id="experiment-mode"><option value="single">Single Run</option><option value="compare" selected>Compare</option></select></label>
+<form id="compare-form" novalidate>
+<div class="inputs">
+<fieldset class="execution-input"><legend><span class="execution-mark">A</span></legend><label>Message<input id="msg-a" aria-describedby="compare-status" value="00112233445566778899AABBCCDDEEFF" spellcheck="false"></label><label>Key<input id="key-a" aria-describedby="compare-status" value="000102030405060708090A0B0C0D0E0F" spellcheck="false"></label></fieldset>
+<fieldset class="execution-input" id="execution-b"><legend><span class="execution-mark">B</span></legend><label>Message<input id="msg-b" aria-describedby="compare-status" value="01112233445566778899AABBCCDDEEFF" spellcheck="false"></label><label>Key<input id="key-b" aria-describedby="compare-status" value="000102030405060708090A0B0C0D0E0F" spellcheck="false"></label></fieldset>
+</div>
+<div class="experiment-actions"><button class="primary" type="submit">Compare</button>
+<div class="bit-flip-tools">
 <label>Flip in <select id="flip-target"><option value="message">Message</option><option value="key">Key</option></select></label>
-<label>Bit index (0–127, most significant bit first) <input id="flip-index" aria-describedby="compare-status" type="number" min="0" max="127" step="1" value="0"></label>
-</div><p id="compare-status" role="status"></p></form>
+<label>Bit <input id="flip-index" aria-describedby="compare-status" type="number" min="0" max="127" step="1" value="0"></label>
+<button type="button" id="flip-bit" class="secondary" title="Copy A to B and flip the selected bit">Flip one bit</button>
+</div></div><p id="compare-status" role="status"></p></form>
 <div id="single-run" hidden>
   <h3 id="single-title" tabindex="-1">Single-run trace</h3>
   <p>Ciphertext <output id="single-ciphertext" aria-label="Single-run ciphertext"></output></p>
   <div id="single-rounds" class="selectors" role="group" aria-label="Select single-run round"></div>
-  <label>Single-run operation <select id="single-stage"></select></label>
+  <div class="single-toolbar"><label for="single-stage">Operation</label><select id="single-stage"></select></div>
   <div class="panels">
     <article><h4>Operation state</h4><div id="single-matrix"></div><code id="single-state"></code></article>
     <article><h4 id="single-key-title"></h4><div id="single-key-matrix"></div><code id="single-key"></code></article>
   </div>
-  <button id="inspect-single" type="button" class="secondary">Inspect this stage in Lab</button>
-  <button id="export-single" type="button" class="secondary" aria-describedby="single-export-help">Export single-run ciphertext</button>
-  <p id="single-export-help">The report includes ciphertext and a round summary. Message, key and intermediate states are omitted.</p>
+  <div class="single-actions"><button id="inspect-single" type="button" class="secondary">Open in Lab ↗</button><button id="export-single" type="button" class="secondary">Export ciphertext</button></div>
 </div>
-<div id="comparison" hidden><div class="compare-header"><div><p class="eyebrow">BIT DIFFERENCES / 128</p><h3 id="comparison-title">Avalanche by round</h3><p>Hamming distance counts the bits that differ between the two states. One comparison illustrates diffusion; it cannot prove that a cipher or a key is secure.</p><p id="final-distance"></p></div><div><button type="button" id="export-report" class="secondary" aria-describedby="redacted-report-help redacted-replay-status">Export redacted report</button> <button type="button" id="export-full-report" class="secondary" aria-describedby="full-report-help">Export report with inputs</button><p id="redacted-report-help">Redacted reports omit messages, keys and states, but their difference measurements still reveal information about the comparison. Share them only when appropriate.</p><p id="redacted-replay-status" role="status"></p><p id="full-report-help">Reports with inputs include both messages and keys. Share them only if it is safe to do so.</p></div></div><div id="distance-chart" class="distance-chart"></div><details><summary>View round differences as a table</summary><table id="distance-table"><caption>Bits differing between round results</caption><thead><tr><th scope="col">Round</th><th scope="col">Differing bits out of 128</th></tr></thead><tbody></tbody></table></details><div class="panels"><article><p class="eyebrow">EXECUTION A</p><h3>Round <span class="compare-round">0</span></h3><div id="matrix-a"></div><code id="hex-a"></code></article><article><p class="eyebrow">EXECUTION B</p><h3>Round <span class="compare-round">0</span></h3><div id="matrix-b"></div><code id="hex-b"></code></article></div><div id="compare-rounds" class="selectors" role="group" aria-label="Select comparison round"></div>
+<div id="comparison" hidden>
+<div class="compare-header"><div><h3 id="comparison-title">Diffusion</h3><p id="final-distance"></p></div>
+<details class="export-drawer"><summary>Export</summary><div><button type="button" id="export-report" class="secondary" aria-describedby="redacted-report-help redacted-replay-status">Without inputs</button><button type="button" id="export-full-report" class="secondary" aria-describedby="full-report-help">With inputs</button><p id="redacted-report-help">Omits messages, keys and states.</p><p id="redacted-replay-status" role="status"></p><p id="full-report-help">Includes both messages and keys.</p></div></details></div>
+<div id="distance-chart" class="distance-chart"></div>
+<details><summary>Round data</summary><table id="distance-table"><caption>Bits differing between round results</caption><thead><tr><th scope="col">Round</th><th scope="col">Differing bits out of 128</th></tr></thead><tbody></tbody></table></details>
+<div class="panels"><article><div class="panel-title"><h3>A</h3><span>Round <span class="compare-round">0</span></span></div><div id="matrix-a"></div><code id="hex-a"></code></article><article><div class="panel-title"><h3>B</h3><span>Round <span class="compare-round">0</span></span></div><div id="matrix-b"></div><code id="hex-b"></code></article></div>
+<div id="compare-rounds" class="selectors" role="group" aria-label="Select comparison round"></div>
 <label>Compared operation <select id="compare-stage"></select></label>
 <p id="compare-stage-distance" role="status"></p>
 <details><summary>View operation differences for this round</summary><table id="stage-distance-table"><caption>Bits differing by operation</caption><thead><tr><th scope="col">Operation</th><th scope="col">Differing bits out of 128</th></tr></thead><tbody></tbody></table></details>
-<a href="/lab#round-label" id="compare-inspect">Inspect execution A in Lab</a> <a href="/lab#round-label" id="compare-inspect-b">Inspect execution B in Lab</a></div></section><section data-page="/protect" id="protect" class="academy">
-<h2>Encrypt &amp; Open</h2>
-<p>AESX format preview. Use sample data while compatibility and security review are underway. <a href="/protect#receive">Open a received package</a></p>
-<div class="panels">
-<article><h3>Encrypt locally</h3>
-<form id="protect-form">
-<label>Content type <select id="protect-kind"><option value="text">Text</option><option value="files">Files</option></select></label>
-<label id="protect-text-label">Text<textarea id="protect-text" rows="5"></textarea></label>
-<label id="protect-file-label" class="file-drop" hidden>Files (25 MiB draft total): choose files or drop them here<input id="protect-files" type="file" multiple></label><div id="selected-files" aria-live="polite" hidden></div><p id="selected-files-summary" role="status" hidden></p>
-<label id="protect-batch-label" hidden>File packaging <select id="protect-batch"><option value="combined">One combined package</option><option value="separate">One package per file</option></select></label><label>Unlock with <select id="protect-access"><option value="generated">Generated key</option><option value="key">Manual key</option><option value="password">Password</option></select></label>
-<label id="protect-secret-label" hidden>Key or password<input id="protect-secret" type="password" autocomplete="off" aria-describedby="protect-access-help protect-status"></label>
-<p id="protect-access-help" class="note" role="status"></p>
-<div class="lab-controls"><button class="primary" type="submit">Encrypt package</button><button class="secondary" id="cancel-encrypt" type="button" disabled>Cancel encryption</button><button class="secondary" type="reset">Clear</button></div>
-<button class="secondary" id="retry-batch-file" type="button" hidden>Retry failed file</button><ol id="batch-file-status" aria-label="Separate package progress"></ol>
-<p>For separate batches, completed packages and generated keys remain in page memory until all files succeed. Clear discards the pending batch.</p>
-<p class="note">Cancellation discards results; an in-progress browser cryptographic operation must finish before another can start.</p>
-<p id="protect-status" role="status"></p>
-<div id="protect-result" hidden><label id="package-choice-label" hidden>Ready package <select id="package-choice"></select></label>
-<button class="secondary" id="package-download" type="button">Download sample package</button><button class="secondary" id="vault-save" type="button">Save ciphertext to Vault</button>
-<button class="secondary" id="package-link" type="button">Create secure link</button><button class="secondary" id="package-recipient" type="button">Send to verified recipient</button>
-<details id="generated-key"><summary>Reveal generated key</summary><code id="generated-secret"></code>
-<p>Keep this key separately. Losing it can permanently prevent access to the package. Clipboard contents may remain after this page is cleared.</p><button class="secondary" id="copy-generated-key" type="button">Copy generated key</button></details>
-</div></form></article>
-<article id="receive"><h3>Receive a package</h3>
-<form id="receive-form">
-<label id="receive-file-label" class="file-drop">Sample AESX file: choose a file or drop one here<input id="receive-file" type="file" accept=".aesx"></label>
-<p id="receive-source" role="status">Choose a package file or select one from the Vault.</p>
-<p id="receive-metadata" role="status"></p>
-<label><span id="receive-secret-label">Key or password</span><input id="receive-secret" type="password" autocomplete="off" aria-describedby="receive-metadata receive-status"></label>
-<div class="lab-controls"><button class="primary" type="submit">Authenticate and open</button><button class="secondary" id="cancel-receive" type="button" disabled>Cancel opening</button><button class="secondary" type="reset">Clear</button></div>
-<p id="receive-status" role="status"></p><ul id="receive-files"></ul>
-</form></article>
-</div>
-<article id="key-center">
-<h3>Local Key Center</h3>
-<p><a href="/lab#key-label">Inspect the teaching key in Lab</a>. Generate a separate unlock key for sample packages. This tool keeps the active unlock key in the current page only.</p>
-<p id="active-key-kind">No active unlock key.</p>
-<div class="lab-controls"><button type="button" class="secondary" id="make-local-key">Generate unlock key</button>
-<button type="button" class="secondary" id="clear-local-key">Clear unlock key</button></div>
-<label>Import a 128-bit unlock key (32 hexadecimal characters)<input id="import-local-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-center-status"></label>
-<button type="button" class="secondary" id="import-local-key-button">Import unlock key</button>
-<details id="local-key-reveal" hidden><summary>Reveal unlock key</summary><code id="local-key-value"></code>
-<p>Anyone with the key and package can decrypt it. Store or share the key separately from the package.</p>
-<button type="button" class="secondary" id="use-local-key">Use key for encryption</button><button type="button" class="secondary" id="copy-local-key">Copy unlock key</button><p>Clipboard contents may remain available after the key is cleared from this page.</p></details>
-<form id="protected-key-form">
-<label>Key label<input id="protected-key-label" aria-describedby="key-center-status" maxlength="80" autocomplete="off"></label>
-<label>Protection password<input id="protected-key-password" aria-describedby="key-center-status" type="password" autocomplete="new-password"></label>
-<p>Use a long, unique passphrase. An attacker with the saved data can attempt password guesses offline.</p>
-<button type="submit" class="secondary">Save protected key locally</button>
-</form>
-<label>Protected keys<select id="protected-key-list" aria-describedby="key-center-status"></select></label>
-<label>Unlock password<input id="protected-key-unlock" aria-describedby="key-center-status" type="password" autocomplete="off"></label>
-<div class="lab-controls"><button type="button" class="secondary" id="unlock-protected-key">Unlock selected key</button><button type="button" class="secondary" id="remove-protected-key">Remove selected key</button><button type="button" class="secondary" id="clear-protected-keys">Remove all protected keys</button></div>
-<p>Protected key storage uses the draft AESX format. Losing the password can permanently prevent recovery.</p>
-<p id="key-center-status" role="status"></p>
-</article>
-<article id="vault">
-<h3>Local Vault</h3>
-<p>Local storage only. Manage <a href="/playground">public experiments</a>, <a href="/academy">learning progress</a>, and <a href="/protect#key-center">protected keys</a> in their own sections.</p>
-<label>Show local Vault records <select id="vault-view"><option value="all">All</option><option value="packages">Encrypted packages</option><option value="history">Activity history</option></select></label>
-<div id="vault-packages">
-<p>Saving here stores the encrypted package in this browser. Keep its unlock secret separately.</p>
-<label>Package label <input id="vault-label" maxlength="80" placeholder="Sample package"></label>
-<form id="vault-import-form"><h4>Import an encrypted package</h4><p>Save an existing AESX package locally. Its header is checked but its contents remain unverified until you authenticate it in Receive. Choose a label that is safe to store on this device.</p><label>Encrypted package <input id="vault-import-file" type="file" accept=".aesx,application/octet-stream" aria-describedby="vault-import-status"></label><label>Import label <input id="vault-import-label" maxlength="80" placeholder="Imported package"></label><button type="submit" class="secondary">Import to Vault</button><p id="vault-import-status" role="status"></p></form>
-<label>Find a saved package by label or date (YYYY-MM-DD) <input id="vault-search" type="search"></label>
-<label>Sort saved packages <select id="vault-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="label">Label A–Z</option></select></label>
-<button type="button" class="secondary" id="vault-clear">Clear saved packages</button>
-<p id="vault-status" role="status"></p>
-<p id="vault-count" role="status"></p>
-<ul id="vault-list"></ul>
-</div>
-<div id="vault-history">
-<label class="save-choice"><input id="history-enabled" type="checkbox"> Record local activity summaries</label>
-<p>History contains only the action type, result and time. It does not include contents, filenames, keys or passwords.</p>
-<button type="button" class="secondary" id="history-clear">Clear local history</button>
-<p id="history-status" role="status"></p>
-<p id="history-count" role="status"></p>
-<ul id="history-list"></ul>
-</div>
-</article>
-</section><section data-page="/help" id="about" class="about">
+<a href="/lab#round-label" id="compare-inspect">Inspect execution A in Lab</a> <a href="/lab#round-label" id="compare-inspect-b">Inspect execution B in Lab</a></div></section>
+
+<section data-page="/protect" id="protect" class="file-workspace">
+  <div class="page-heading"><h2>Encrypt &amp; Open</h2><nav class="file-navigation" aria-label="File tools"><a href="/saved">Saved files</a><a href="/keys">Keys</a></nav></div>
+  <div class="protect-tabs" role="tablist" aria-label="Encrypt or open">
+    <button id="encrypt-tab" type="button" role="tab" aria-selected="true" aria-controls="encrypt-panel">Encrypt</button>
+    <button id="open-tab" type="button" role="tab" aria-selected="false" aria-controls="receive" tabindex="-1">Open</button>
+  </div>
+  <article id="encrypt-panel" class="file-card" role="tabpanel" aria-labelledby="encrypt-tab">
+    <form id="protect-form">
+      <div class="content-switch mode-bar" role="group" aria-label="Content type"><button type="button" data-content="files" aria-pressed="true">Files</button><button type="button" data-content="text" aria-pressed="false">Text</button></div>
+      <label class="sr-only">Content type<select id="protect-kind" tabindex="-1"><option value="files" selected>Files</option><option value="text">Text</option></select></label>
+      <label id="protect-text-label" hidden><span class="sr-only">Text to encrypt</span><textarea id="protect-text" rows="5" placeholder="Write or paste your text"></textarea></label>
+      <label id="protect-file-label" class="file-drop">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-4 4 4-4 4 4M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></svg>
+        <strong>Drop files or browse</strong><span>25 MiB total</span><input id="protect-files" class="file-picker" type="file" multiple aria-label="Choose files to encrypt">
+      </label>
+      <div id="selected-files" aria-live="polite"></div><p id="selected-files-summary" role="status"></p>
+      <label id="protect-secret-label"><span id="protect-secret-name">Password</span><input id="protect-secret" type="password" autocomplete="new-password" aria-describedby="protect-access-help protect-status"></label>
+      <p id="protect-access-help" class="field-hint" role="status"></p>
+      <details id="protect-advanced" class="advanced-options"><summary>Advanced options</summary>
+        <label>Unlock with<select id="protect-access"><option value="password" selected>Password</option><option value="generated">Generated key</option><option value="key">Existing key</option></select></label>
+        <label id="protect-batch-label">Package files<select id="protect-batch"><option value="combined">Together</option><option value="separate">Separately</option></select></label>
+      </details>
+      <div class="operation-actions"><button class="primary" type="submit">Encrypt</button><button class="secondary" id="cancel-encrypt" type="button" disabled>Cancel</button><button class="text-button" type="reset">Clear</button></div>
+      <button class="secondary" id="retry-batch-file" type="button" hidden>Retry failed file</button><ol id="batch-file-status" aria-label="Separate package progress"></ol>
+      <p id="protect-status" class="operation-status" role="status"></p>
+      <div id="protect-result" class="file-result" hidden>
+        <div class="result-heading"><span class="success-icon" aria-hidden="true">✓</span><h3>Ready to download</h3></div>
+        <label id="package-choice-label" hidden>File<select id="package-choice"></select></label>
+        <div class="result-actions"><button class="primary" id="package-download" type="button">Download encrypted file <span aria-hidden="true">↓</span></button></div>
+        <details id="generated-key"><summary>Unlock key</summary><code id="generated-secret"></code><p>Keep this key separately to open your file.</p><button class="secondary" id="copy-generated-key" type="button">Copy key</button></details>
+        <details class="save-file-options"><summary>Save on this device</summary><label>Name<input id="vault-label" maxlength="80" value="Encrypted file" autocomplete="off"></label><button class="secondary" id="vault-save" type="button">Save file</button><p id="save-file-status" role="status"></p><a href="/saved" class="subtle-link">View saved files ↗</a></details>
+        <div class="sharing-options"><button class="text-button" id="connect-sharing" type="button">Connect to share ↗</button><div id="connected-sharing" class="result-actions" hidden><button class="secondary" id="package-link" type="button">Create link</button><button class="secondary" id="package-recipient" type="button">Send to recipient</button></div><p id="sharing-status" role="status"></p></div>
+      </div>
+    </form>
+  </article>
+  <article id="receive" class="file-card" role="tabpanel" aria-labelledby="open-tab" hidden>
+    <form id="receive-form">
+      <label id="receive-file-label" class="file-drop">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8l-5-5H8m6 0v5h6M12 11v6m-3-3 3 3 3-3"/></svg>
+        <strong>Drop an encrypted file or browse</strong><span>.aesx</span><input id="receive-file" class="file-picker" type="file" accept=".aesx" aria-label="Choose an encrypted file">
+      </label>
+      <p id="receive-source" class="selected-source" role="status"></p><p id="receive-metadata" class="field-hint" role="status"></p>
+      <label><span id="receive-secret-label">Password or key</span><input id="receive-secret" type="password" autocomplete="off" aria-describedby="receive-metadata receive-status"></label>
+      <div class="operation-actions"><button class="primary" type="submit">Open file</button><button class="secondary" id="cancel-receive" type="button" disabled>Cancel</button><button class="text-button" type="reset">Clear</button></div>
+      <p id="receive-status" class="operation-status" role="status"></p><ul id="receive-files"></ul>
+    </form>
+  </article>
+</section>
+
+<section data-page="/keys" id="keys" class="storage-workspace">
+  <div class="page-heading"><h2>Keys</h2><nav class="file-navigation" aria-label="File tools"><a href="/protect">Encrypt &amp; Open</a><a href="/saved">Saved files</a></nav></div>
+  <div class="panels">
+    <article id="key-center" class="key-active-card">
+      <h3>Active key</h3><p id="active-key-kind">No active key</p>
+      <div class="operation-actions"><button type="button" class="primary" id="make-local-key">Generate key</button><button type="button" class="text-button" id="clear-local-key">Clear</button></div>
+      <details><summary>Import a key</summary><label>Key<input id="import-local-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-center-status" placeholder="32 hex digits"></label><button type="button" class="secondary" id="import-local-key-button">Import</button></details>
+      <details id="local-key-reveal" hidden><summary>Reveal key</summary><code id="local-key-value"></code><div class="operation-actions"><button type="button" class="primary" id="use-local-key">Use for encryption ↗</button><button type="button" class="secondary" id="copy-local-key">Copy key</button></div></details>
+      <details><summary>Save this key</summary><form id="protected-key-form"><label>Name<input id="protected-key-label" aria-describedby="key-center-status" maxlength="80" autocomplete="off"></label><label>Protection password<input id="protected-key-password" aria-describedby="key-center-status" type="password" autocomplete="new-password"></label><button type="submit" class="secondary">Save protected key</button></form></details>
+      <p id="key-center-status" class="operation-status" role="status"></p>
+    </article>
+    <article class="saved-keys-card"><h3>Saved keys</h3><p id="no-saved-keys" hidden>No saved keys</p><div id="saved-key-controls">
+      <label>Key<select id="protected-key-list" aria-describedby="key-center-status"></select></label>
+      <label>Protection password<input id="protected-key-unlock" aria-describedby="key-center-status" type="password" autocomplete="off"></label>
+      <div class="operation-actions"><button type="button" class="primary" id="unlock-protected-key">Unlock key</button></div>
+      <details><summary>Manage keys</summary><div class="operation-actions"><button type="button" class="secondary" id="remove-protected-key">Remove selected</button><button type="button" class="text-button" id="clear-protected-keys">Remove all</button></div></details>
+    </div></article>
+  </div>
+</section>
+
+<section data-page="/saved" id="saved" class="storage-workspace">
+  <div class="page-heading"><h2>Saved files</h2><nav class="file-navigation" aria-label="File tools"><a href="/protect">Encrypt &amp; Open</a><a href="/keys">Keys</a></nav></div>
+  <article id="vault">
+    <div id="vault-packages">
+      <div class="saved-toolbar"><label class="saved-search"><span class="sr-only">Search saved files</span><input id="vault-search" type="search" placeholder="Search files"></label><label><span class="sr-only">Sort saved files</span><select id="vault-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="label">Name A–Z</option></select></label></div>
+      <div class="saved-actions"><details class="import-file-options"><summary>Import encrypted file</summary><form id="vault-import-form"><label>File<input id="vault-import-file" type="file" accept=".aesx,application/octet-stream" aria-describedby="vault-import-status"></label><label>Name<input id="vault-import-label" maxlength="80" placeholder="Encrypted file"></label><button type="submit" class="secondary">Save file</button><p id="vault-import-status" role="status"></p></form></details><button type="button" class="text-button" id="vault-clear">Clear all</button></div>
+      <p id="vault-status" class="operation-status" role="status"></p><p id="vault-count" role="status"></p><ul id="vault-list"></ul>
+    </div>
+  </article>
+  <details id="vault-history" class="history-options"><summary>Activity history</summary><label class="save-choice"><input id="history-enabled" type="checkbox"> Save activity on this device</label><button type="button" class="text-button" id="history-clear">Clear history</button><p id="history-status" role="status"></p><p id="history-count" role="status"></p><ul id="history-list"></ul></details>
+</section>
+
+<section data-page="/help" id="about" class="about">
 <h2>Help</h2>
 <p id="connectivity" role="status"></p>
 <details><summary>What can I enter in the Lab?</summary><p>Choose hexadecimal or ASCII separately for the message and key. A block takes 32 hex digits or 16 printable ASCII characters, including spaces. Each ASCII character becomes one byte, and the Lab shows the converted bytes. Ciphertext is displayed in hexadecimal. State bytes fill each column from top to bottom.</p></details>
 <details><summary>Which tool protects files?</summary><p>The Lab exposes the internals of single-block AES for learning. Protect uses authenticated AES-GCM for sample package testing. The approved AESX preview is still undergoing validation and is not production-ready.</p></details>
+<details><summary>What is an AESX file?</summary><p>AESX is HEXFIELD's encrypted file format. Use sample data while its compatibility and security acceptance are being completed. A password or key is required to open a file; losing it can prevent recovery. Saved files and protected keys stay in this browser unless you explicitly share or export them.</p></details>
 <details id="authentication-help"><summary>Why does a package fail to open?</summary><p>Check that the selected file is a HEXFIELD sample package and that you entered the matching unlock key or password. Authentication must succeed before the app shows any contents. Losing the unlock secret can permanently prevent access.</p></details>
 <details id="privacy-help"><summary>What is saved on this device?</summary><p>Packages and password-protected keys are stored only when you choose to save them. Their labels remain visible on this device, so do not put sensitive information in labels. Lesson progress is saved automatically on this device. Activity history is opt-in; public reference recipes are saved only when requested. Your theme choice is remembered locally. Animation follows your device’s motion preference.</p><p>Use the clear controls in Academy, Playground, Key Center and Vault to remove their saved records. Clearing browser site data also removes local app records and its offline cache. Downloaded files and copies you saved elsewhere must be removed separately.</p></details>
 <details id="workshop-sync"><summary>Connect to Workshop sync</summary><p>Choose whether to synchronize Academy progress and saved public Playground recipes in the connected pilot. Guest work stays local until you unlock and enable sync.</p><button class="secondary" id="connect-workshop-sync" type="button">Open connected workspace</button><p id="workshop-sync-status" role="status"></p></details>
 <details><summary>Can I use HEXFIELD offline?</summary><p>After the local app has loaded and its offline shell is ready, supported local tools can run without a network connection in the same browser and site. The local preview does not synchronize to other devices.</p></details>
-<p class="eyebrow">A NOTE ON THE ENGINE</p><h2>Built to be examined.</h2><p>The educational engine uses an AES S-box and finite-field multiplication lookup tables. Matrices use column-major AES layout: each column contains four consecutive bytes. This teaching implementation is not intended to protect confidential data.</p></section></main><footer>HEXFIELD <span>THE CRYPTOGRAPHY WORKSHOP / LOCAL PREVIEW</span></footer><script type="module" src="/src/app.js"></script><script type="module" src="/src/protect-preview.js"></script></body></html>
+<details><summary>About the AES engine</summary><p>The educational engine uses an AES S-box and finite-field multiplication lookup tables. Matrices use column-major AES layout: each column contains four consecutive bytes. This teaching implementation is not intended to protect confidential data.</p></details>
+</section></main><footer><a href="/">✳ HEXFIELD</a><a href="/help">Help ↗</a></footer><script type="module" src="/src/app.js"></script><script type="module" src="/src/protect-preview.js"></script></body></html>

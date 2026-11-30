@@ -40,6 +40,7 @@ export function setupWorkshopBridge(control, connections) {
       return;
     }
     pilot = window.open(PILOT_ORIGIN + '/#workshop', '_blank');
+    window.dispatchEvent(new CustomEvent('hexfield:connection', { detail: false }));
     hint.textContent = pilot ? 'Switch to the connected workspace and unlock Workshop sync.' : 'Allow the connected workspace to open in a new tab.';
   });
   window.addEventListener('message', event => {
@@ -57,8 +58,12 @@ export function setupWorkshopBridge(control, connections) {
         connection.apply(next);
       } else if (action !== 'read') return;
       pilot.postMessage({ channel, nonce, value: current }, PILOT_ORIGIN);
+      window.dispatchEvent(new CustomEvent('hexfield:connection', { detail: true }));
     } catch {
       pilot.postMessage({ channel, nonce, error: true }, PILOT_ORIGIN);
     }
+  });
+  window.addEventListener('focus', () => {
+    if (pilot?.closed) window.dispatchEvent(new CustomEvent('hexfield:connection', { detail: false }));
   });
 }

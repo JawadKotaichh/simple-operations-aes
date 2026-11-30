@@ -3,28 +3,6 @@ import { initializeNavigation, navigateTo, pageLink } from './navigation.js';
 import { setupWorkshopBridge, workshopValue } from './workshop-sync.js';
 import {parseAsciiBlock, parseBlock, serialize, stateMatrix, encryptBlock, decryptBlock, shiftRows, SBOX, MUL2, MUL3, hammingDistance} from './aes.js';
 const $ = id => document.getElementById(id);
-const goalLinks = document.querySelector('.goal-links');
-const dismissGoals = document.createElement('button');
-dismissGoals.type = 'button';
-dismissGoals.className = 'secondary';
-dismissGoals.textContent = 'Dismiss starting choices';
-goalLinks.append(dismissGoals);
-const reopenGoals = document.createElement('button');
-reopenGoals.type = 'button';
-reopenGoals.className = 'secondary';
-reopenGoals.textContent = 'Show starting choices';
-$('about').querySelector('h2').after(reopenGoals);
-try { goalLinks.hidden = localStorage.getItem('hexfield-start-choices-dismissed') === 'yes'; } catch { /* session only */ }
-dismissGoals.addEventListener('click', () => {
-  goalLinks.hidden = true;
-  try { localStorage.setItem('hexfield-start-choices-dismissed', 'yes'); } catch { /* session only */ }
-  $('home').querySelector('.primary').focus();
-});
-reopenGoals.addEventListener('click', () => {
-  goalLinks.hidden = false;
-  try { localStorage.removeItem('hexfield-start-choices-dismissed'); } catch { /* session only */ }
-  navigateTo('home', goalLinks.querySelector('a'));
-});
 const themeControl = $('theme-toggle');
 let theme = 'dark';
 try {
@@ -59,7 +37,7 @@ const STAGE_LABELS = {
   subBytes: 'SubBytes',
   shiftRows: 'ShiftRows',
   mixColumns: 'MixColumns',
-  addRoundKey: 'AddRoundKey / round result',
+  addRoundKey: 'AddRoundKey',
 };
 let selectedStage = 'addRoundKey';
 let selectedByte = 0;
@@ -67,6 +45,9 @@ let selectedWord = 0;
 let messageBytes;
 let playbackTimer;
 let copyWordRun = 0;
+let keyPlaybackTimer;
+let lastKeyView = '';
+let motionRevision = 0;
 const labMode = $('lab-mode');
 const playbackToggle = $('play-toggle');
 
@@ -156,7 +137,7 @@ function sourceBytes(stage, index) {
 
 function markSources(stage, index) {
   const sources = new Set(sourceBytes(stage, index));
-  for (const cell of $('before-matrix').querySelectorAll('td[data-byte-index]')) {
+  for (const cell of $('operation-input').querySelectorAll('td[data-byte-index]')) {
     const source = sources.has(Number(cell.dataset.byteIndex));
     cell.classList.toggle('source-byte', source);
     const row = Number(cell.dataset.byteIndex) % 4;
@@ -166,29 +147,163 @@ function markSources(stage, index) {
   }
 }
 
+function clearMotion() {
+  motionRevision++;
+  $('operation-flow').getAnimations({ subtree: true }).forEach(animation => animation.cancel());
+  $('byte-motion').replaceChildren();
+}
+
 function animateStage(stage) {
-  const cells = Array.from($('round-matrix').querySelectorAll('td[data-byte-index]'));
-  if (stage === 'shiftRows') {
-    const positions = new Map(cells.map(cell => [Number(cell.dataset.byteIndex), cell.getBoundingClientRect().left]));
-    for (const cell of cells) {
-      const index = Number(cell.dataset.byteIndex);
-      const [source] = sourceBytes(stage, index);
-      const delta = positions.get(source) - positions.get(index);
-      if (delta) cell.firstElementChild.animate([
-        { transform: `translateX(${delta}px)` }, { transform: 'translateX(0)' },
-      ], { duration: 250, easing: 'ease-out' });
+  clearMotion();
+  const host = $('operation-flow');
+  if (stage === 'input' || !host.getClientRects().length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const revision = motionRevision;
+  const bounds = host.getBoundingClientRect();
+  const gate = host.querySelector('.operation-gate').getBoundingClientRect();
+  const sources = new Map([...$('operation-input').querySelectorAll('td')].map(cell => [Number(cell.dataset.byteIndex), cell]));
+  const duration = Number($('play-speed').value) * .65;
+  const middleX = gate.left + gate.width / 2 - bounds.left;
+  const middleY = gate.top + gate.height / 2 - bounds.top;
+  for (const target of $('round-matrix').querySelectorAll('td')) {
+    const index = Number(target.dataset.byteIndex);
+    const sourceIndex = stage === 'shiftRows' ? sourceBytes(stage, index)[0] : index;
+    const from = sources.get(sourceIndex).getBoundingClientRect();
+    const to = target.getBoundingClientRect();
+    const row = index % 4;
+    const column = Math.floor(index / 4);
+    const delay = stage === 'shiftRows' ? row * 60 : stage === 'mixColumns' ? column * 100 : index * 9;
+    const x = from.left - bounds.left, y = from.top - bounds.top;
+    const endX = to.left - bounds.left, endY = to.top - bounds.top;
+    const tile = document.createElement('span');
+    tile.className = 'moving-byte';
+    tile.style.width = from.width + 'px';
+    tile.style.height = from.height + 'px';
+    tile.textContent = sources.get(sourceIndex).textContent;
+    $('byte-motion').append(tile);
+    const middle = stage === 'shiftRows'
+      ? `translate(${(x + endX) / 2}px, ${y - 20 - row * 6}px)`
+      : `translate(${middleX - from.width / 2}px, ${middleY - from.height / 2}px) scale(.65)`;
+    const animation = tile.animate([
+      { transform: `translate(${x}px, ${y}px)`, opacity: 1 },
+      { transform: middle, offset: .48, opacity: .95 },
+      { transform: middle + (stage === 'subBytes' ? ' rotateY(180deg)' : ''), offset: .56, opacity: .95 },
+      { transform: `translate(${endX}px, ${endY}px)`, opacity: 1 },
+    ], { duration, delay, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' });
+    const swap = () => {
+      if (revision !== motionRevision || animation.playState === 'idle') return;
+      if (Number(animation.currentTime) >= delay + duration * .55) tile.textContent = target.textContent;
+      if (animation.playState === 'running') requestAnimationFrame(swap);
+    };
+    requestAnimationFrame(swap);
+    animation.finished.then(() => tile.remove()).catch(() => {});
+    target.animate([{ opacity: .12 }, { opacity: .12, offset: .85 }, { opacity: 1 }], { duration: duration + delay, fill: 'backwards' });
+    if (stage === 'addRoundKey') {
+      const keyTile = tile.cloneNode();
+      keyTile.classList.add('key-byte');
+      keyTile.textContent = hexByte(trace.keys[selectedRound][index]);
+      $('byte-motion').append(keyTile);
+      const merge = keyTile.animate([
+        { transform: `translate(${x}px, ${y - 36}px)`, opacity: 0 },
+        { transform: `translate(${x}px, ${y - 36}px)`, opacity: 1, offset: .15 },
+        { transform: middle, opacity: 1, offset: .48 },
+        { transform: middle + ' scale(.1)', opacity: 0, offset: .6 },
+        { transform: middle + ' scale(.1)', opacity: 0 },
+      ], { duration, delay, fill: 'both', easing: 'ease-in-out' });
+      merge.finished.then(() => keyTile.remove()).catch(() => {});
     }
-  } else if (stage === 'mixColumns') {
-    for (const cell of cells) cell.animate([
-      { boxShadow: 'inset 0 0 0 2px #d7f64b', opacity: 0.55 }, { boxShadow: 'none', opacity: 1 },
-    ], { duration: 180, delay: 45 * Math.floor(Number(cell.dataset.byteIndex) / 4) });
-  } else if (stage === 'subBytes' || stage === 'addRoundKey') {
-    for (const cell of cells) cell.firstElementChild.animate(
-      stage === 'subBytes' ? [{ transform: 'scale(.85)', opacity: .4 }, { transform: 'scale(1)', opacity: 1 }]
-        : [{ boxShadow: 'inset 0 0 0 2px #d7f64b' }, { boxShadow: 'none' }],
-      { duration: 200, delay: stage === 'subBytes' ? 9 * Number(cell.dataset.byteIndex) : 0 },
-    );
   }
+}
+$('replay-operation').addEventListener('click', () => animateStage(selectedStage));
+
+function stopKeyPlayback() {
+  clearTimeout(keyPlaybackTimer);
+  keyPlaybackTimer = undefined;
+  $('key-play').setAttribute('aria-pressed', 'false');
+  $('key-play').setAttribute('aria-label', 'Play key expansion');
+  $('key-play').title = 'Play key expansion';
+}
+function stepKeyPlayback() {
+  if (selectedKey === 10) { stopKeyPlayback(); return; }
+  selectedKey++;
+  selectedWord = selectedKey * 4;
+  render();
+  keyPlaybackTimer = setTimeout(stepKeyPlayback, 3000);
+}
+$('key-play').addEventListener('click', () => {
+  if (keyPlaybackTimer) { stopKeyPlayback(); return; }
+  if (selectedKey === 10) selectedKey = 0;
+  $('key-play').setAttribute('aria-pressed', 'true');
+  $('key-play').setAttribute('aria-label', 'Pause key expansion');
+  $('key-play').title = 'Pause key expansion';
+  stepKeyPlayback();
+});
+
+function renderKeyFlow() {
+  const host = $('key-flow');
+  const signature = selectedKey + ':' + serialize(trace.keys[0]);
+  if (lastKeyView === signature) return;
+  lastKeyView = signature;
+  host.replaceChildren();
+  if (selectedKey === 0) return;
+  const wordCard = (name, bytes) => {
+    const card = document.createElement('div'); card.className = 'word-card';
+    const label = document.createElement('span'); label.textContent = name;
+    const values = document.createElement('div');
+    for (const byte of bytes) { const value = document.createElement('b'); value.textContent = hexByte(byte); values.append(value); }
+    card.append(label, values); return card;
+  };
+  const index = selectedKey * 4;
+  const previous = trace.words[index - 1];
+  const rotated = Uint8Array.of(previous[1], previous[2], previous[3], previous[0]);
+  const substituted = Uint8Array.from(rotated, byte => SBOX[byte]);
+  const transformed = substituted.slice();
+  const rcon = [0, 1, 2, 4, 8, 16, 32, 64, 128, 27, 54][selectedKey];
+  transformed[0] ^= rcon;
+  const pipeline = document.createElement('div'); pipeline.className = 'key-pipeline';
+  pipeline.append(wordCard('RotWord', rotated), wordCard('SubWord', substituted), wordCard('Rcon ⊕ ' + hexByte(rcon), transformed));
+  host.append(pipeline);
+  for (let offset = 0; offset < 4; offset++) {
+    const i = index + offset;
+    const row = document.createElement('div'); row.className = 'key-xor';
+    const xor = document.createElement('span'); xor.textContent = '⊕';
+    const equal = document.createElement('span'); equal.textContent = '=';
+    row.append(wordCard('w' + (i - 4), trace.words[i - 4]), xor,
+      wordCard(offset ? 'w' + (i - 1) : 'g(w' + (i - 1) + ')', offset ? trace.words[i - 1] : transformed), equal, wordCard('w' + i, trace.words[i]));
+    host.append(row);
+  }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !host.getClientRects().length) return;
+  [...pipeline.children, ...host.querySelectorAll('.key-xor')].forEach((node, i) => {
+    node.animate([{ opacity: 0, transform: 'translate(-15px, -12px)' }, { opacity: 1, transform: 'none' }], { duration: 450, delay: i * 170, fill: 'backwards' });
+  });
+  const rotatedCells = [...pipeline.children[0].querySelectorAll('b')];
+  rotatedCells.forEach((cell, i) => {
+    const source = rotatedCells[(i + 1) % 4];
+    const delta = source.getBoundingClientRect().left - cell.getBoundingClientRect().left;
+    cell.animate([
+      { transform: `translate(${delta}px, -12px)` },
+      { transform: `translate(${delta / 2}px, -16px)`, offset: .5 },
+      { transform: 'translate(0, 0)' },
+    ], { duration: 600, delay: 300, fill: 'backwards', easing: 'ease-in-out' });
+  });
+  const substitutedCells = [...pipeline.children[1].querySelectorAll('b')];
+  substitutedCells.forEach((cell, i) => {
+    cell.textContent = hexByte(rotated[i]);
+    const flip = cell.animate([
+      { transform: 'rotateX(0)' }, { transform: 'rotateX(90deg)', offset: .5 }, { transform: 'rotateX(0)' },
+    ], { duration: 500, delay: 850 + i * 30, fill: 'backwards' });
+    const swap = () => {
+      if (lastKeyView !== signature) return;
+      if (Number(flip.currentTime) >= 1100 + i * 30) cell.textContent = hexByte(substituted[i]);
+      if (flip.playState === 'running') requestAnimationFrame(swap);
+    };
+    requestAnimationFrame(swap);
+    flip.finished.then(() => { cell.textContent = hexByte(substituted[i]); }).catch(() => {});
+  });
+  const rconCell = pipeline.children[2].querySelector('b');
+  rconCell.animate([{ transform: 'translateY(-16px)', background: 'var(--lime)', color: 'var(--on-lime)' }, { transform: 'none', background: 'var(--surface)', color: 'var(--lime)' }], { duration: 500, delay: 1300, fill: 'backwards' });
+  for (const cell of $('key-matrix').querySelectorAll('td')) cell.animate([
+    { opacity: .1, transform: 'translateY(-20px)' }, { opacity: 1, transform: 'none' },
+  ], { duration: 450, delay: 1700 + Math.floor(Number(cell.dataset.byteIndex) / 4) * 170, fill: 'backwards' });
 }
 
 function roundStages() {
@@ -225,7 +340,7 @@ function inspectByte(stages, names) {
   if (!xorInspector.hidden) {
     const table = document.createElement('table');
     const caption = table.createCaption();
-    caption.textContent = `Selected byte XOR, most significant bit first, using K${selectedRound}`;
+    caption.textContent = 'XOR';
     const header = table.createTHead().insertRow();
     for (const label of ['Bit', '7', '6', '5', '4', '3', '2', '1', '0']) {
       const th = document.createElement('th');
@@ -246,12 +361,13 @@ function inspectByte(stages, names) {
   } else {
     xorInspector.replaceChildren();
   }
-  if (labMode.value === 'Deep Dive' && selectedStage === 'subBytes') {
+  if (selectedStage === 'subBytes') {
     renderSbox(previous[index]);
   }
-  if (labMode.value === 'Deep Dive') markSources(selectedStage, index);
+  markSources(selectedStage, index);
   $('inspected-byte-value').textContent = output;
-  $('byte-inspector').textContent = `Round ${selectedRound}, ${STAGE_LABELS[selectedStage]}. Row ${row}, column ${column}. ${explanation}`;
+  $('byte-inspector').textContent = explanation;
+  $('round-matrix').closest('.lab-instrument').querySelector('summary').textContent = `Byte [${row}, ${column}] · ${output}`;
 }
 
 let sboxCells;
@@ -369,7 +485,7 @@ $('copy-word').addEventListener('click', async () => {
     if (serialize(readLabBlock('key')) !== serialize(trace.keys[0]) ||
         serialize(readLabBlock('message')) !== serialize(messageBytes)) throw new Error('stale');
   } catch {
-    $('copy-word-status').textContent = 'Inputs changed. Compute the trace before copying a word.';
+    $('copy-word-status').textContent = 'Run AES first.';
     return;
   }
   const isPublicReference = serialize(trace.keys[0]) === REFERENCE_KEY;
@@ -395,34 +511,32 @@ function renderStage() {
   stageControl.value = selectedStage;
   const bytes = stages[selectedStage];
   const label = selectedStage === 'addRoundKey' ? 'Result' : STAGE_LABELS[selectedStage];
-  $('round-label').textContent = selectedRound === 0 && selectedStage === 'addRoundKey'
-    ? 'Round 0 / Initial AddRoundKey' : `Round ${selectedRound} / ${label}`;
+  $('round-label').textContent = `Round ${selectedRound}`;
   matrix($('round-matrix'), bytes, `Round ${selectedRound} ${label}`, () => inspectByte(stages, names));
   $('round-hex').textContent = serialize(bytes);
   const before = stages[names[names.indexOf(selectedStage) - 1]];
-  $('before-note').textContent = before ? '' : 'This is the state before the first operation in this round.';
-  if (labMode.value === 'Deep Dive') {
-    matrix($('before-matrix'), before ?? bytes, 'State before ' + label);
-    $('sbox-reference').hidden = selectedStage !== 'subBytes';
-  }
+  matrix($('operation-input'), before ?? bytes, 'Input to ' + label);
+  $('operation-name').textContent = STAGE_LABELS[selectedStage];
+  $('operation-symbol').textContent = { input: '→', subBytes: 'S', shiftRows: '⇆', mixColumns: '×', addRoundKey: '⊕' }[selectedStage];
+  clearMotion();
+  $('sbox-reference').hidden = selectedStage !== 'subBytes';
   inspectByte(stages, names);
-  if (labMode.value === 'Watch' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    animateStage(selectedStage);
-  }
+  animateStage(selectedStage);
 }
 
 function render() {
  copyWordRun++;
  $('copy-word-status').textContent = '';
  selectors('round-buttons', selectedRound, '', selectRound);
- selectors('key-buttons',selectedKey,'K',i=>{selectedKey=i;selectedWord=i*4;render()});
+ selectors('key-buttons',selectedKey,'K',i=>{stopKeyPlayback();selectedKey=i;selectedWord=i*4;render()});
  $('round-prev').disabled = selectedRound === 0;
  $('round-next').disabled = selectedRound === 10;
  renderStage();
  $('active-round-key-label').textContent = `Key used in round ${selectedRound}: K${selectedRound}`;
  $('active-round-key').textContent = serialize(trace.keys[selectedRound]);
  $('operations').textContent=selectedRound===0?'Initial AddRoundKey':selectedRound===10?'SubBytes → ShiftRows → AddRoundKey. MixColumns is omitted in the final round.':'SubBytes → ShiftRows → MixColumns → AddRoundKey';
- $('key-label').textContent=`K${selectedKey} / Round key`;matrix($('key-matrix'),trace.keys[selectedKey],`Round key ${selectedKey}`);$('key-hex').textContent=serialize(trace.keys[selectedKey]);
+ $('key-label').textContent=`K${selectedKey}`;matrix($('key-matrix'),trace.keys[selectedKey],`Round key ${selectedKey}`);$('key-hex').textContent=serialize(trace.keys[selectedKey]);
+ renderKeyFlow();
  const wordHex = word => Array.from(word,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
  $('derivation').replaceChildren(...trace.words.slice(selectedKey*4,selectedKey*4+4).map((word,j)=>{const i=selectedKey*4+j, div=document.createElement('div'); if(i<4) div.textContent=`w${i} = original key word ${wordHex(word)}`; else { const prev=trace.words[i-1], rotated=Uint8Array.of(prev[1],prev[2],prev[3],prev[0]); const rcon=[0,1,2,4,8,16,32,64,128,27,54]; const transformed=i%4===0?Uint8Array.from(rotated,(b,k)=>SBOX[b]^(k===0?rcon[i/4]:0)):prev; div.textContent=`w${i} = w${i-4} (${wordHex(trace.words[i-4])}) XOR ${i%4===0?'SubWord(RotWord(w'+(i-1)+')) XOR Rcon':'w'+(i-1)} (${wordHex(transformed)}) = ${wordHex(word)}`; } return div}));
  $('ciphertext').textContent=serialize(trace.ciphertext);renderWords();
@@ -473,7 +587,8 @@ function invalidateLabTrace() {
   labTraceRevision++;
   $('copy-word-status').textContent = '';
   if (trace) {
-    $('status').textContent = 'Inputs changed. Select Run AES to update the displayed results.';
+    $('results').dataset.stale = 'true';
+    $('form').querySelector('[type=submit]').classList.add('needs-run');
   }
 }
 
@@ -511,11 +626,12 @@ $('form').addEventListener('submit', event => {
   }
   if (firstInvalidInput) {
     invalidateLabTrace();
-    $('status').textContent = 'Correct the highlighted fields; the previous trace is unchanged.';
+    $('status').textContent = '';
     firstInvalidInput.focus();
     return;
   }
   pausePlayback();
+  stopKeyPlayback();
   trace = encryptBlock(...blocks);
   messageBytes = blocks[0];
   selectedStage = 'addRoundKey';
@@ -525,7 +641,9 @@ $('form').addEventListener('submit', event => {
   labTraceRevision++;
   render();
   $('results').hidden = false;
-  $('status').textContent = 'Encryption complete.';
+  $('status').textContent = '';
+  delete $('results').dataset.stale;
+  $('form').querySelector('[type=submit]').classList.remove('needs-run');
 });
 function setMode(on){$('guided').setAttribute('aria-pressed',String(on));$('free').setAttribute('aria-pressed',String(!on));$('guide').hidden=!on;updateGuide()}
 function updateGuide(){
@@ -541,7 +659,6 @@ $('guided').addEventListener('click',()=>setMode(true));$('free').addEventListen
 labMode.addEventListener('change', () => {
   pausePlayback();
   $('playback').hidden = labMode.value !== 'Watch';
-  $('deep-dive').hidden = labMode.value !== 'Deep Dive';
   renderStage();
 });
 playbackToggle.addEventListener('click', () => {
@@ -584,52 +701,11 @@ $('reset-reference').addEventListener('click', () => {
 $('form').requestSubmit();
 
 let comparison, comparisonInputs, compareRound=0, compareStage='addRoundKey';
-let comparisonReferenceRun = 0;
-$('load-comparison-reference').addEventListener('click', () => {
-  $('msg-a').value = REFERENCE_MESSAGE;
-  $('key-a').value = REFERENCE_KEY;
-  for (const id of ['msg-a', 'key-a']) $(id).removeAttribute('aria-invalid');
-  clearSingle();
-  comparisonReferenceRun++;
-  setComparisonStale(true);
-  $('compare-status').textContent = 'Public reference loaded into A. Run the experiment to update the results.';
-  $('comparison-reference-status').textContent = 'Public FIPS 197 example loaded into A. Select Check A against reference.';
-});
-$('check-comparison-reference').addEventListener('click', async () => {
-  const run = ++comparisonReferenceRun;
-  let message, key;
-  try {
-    message = parseBlock($('msg-a').value);
-    key = parseBlock($('key-a').value);
-  } catch {
-    $('comparison-reference-status').textContent = 'Enter a valid 16-byte message and key in A, or load the public reference.';
-    return;
-  }
-  const messageHex = serialize(message), keyHex = serialize(key);
-  const fixture = referenceFixtures.find(item => item.message === messageHex && item.key === keyHex);
-  if (!fixture) {
-    $('comparison-reference-status').textContent = 'No published reference is available for these inputs. Load the public reference to check it.';
-    return;
-  }
-  const actual = encryptBlock(message, key).ciphertext;
-  const computed = serialize(actual);
-  const result = `${fixture.source}: expected ${fixture.ciphertext}; computed ${computed}. ${computed === fixture.ciphertext ? 'Published ciphertext matches.' : 'Published ciphertext mismatch.'}`;
-  $('comparison-reference-status').textContent = result + ' Checking browser Web Crypto…';
-  try {
-    const imported = await crypto.subtle.importKey('raw', key, { name: 'AES-CBC' }, false, ['encrypt']);
-    const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv: new Uint8Array(16) }, imported, message));
-    if (run !== comparisonReferenceRun || $('msg-a').value.toUpperCase() !== messageHex || $('key-a').value.toUpperCase() !== keyHex) return;
-    $('comparison-reference-status').textContent = result + (serialize(encrypted.slice(0, 16)) === computed ? ' Browser Web Crypto matches.' : ' Browser Web Crypto mismatch.');
-  } catch {
-    if (run === comparisonReferenceRun && $('msg-a').value.toUpperCase() === messageHex && $('key-a').value.toUpperCase() === keyHex) $('comparison-reference-status').textContent = result + ' Browser Web Crypto unavailable.';
-  }
-});
 
 let comparisonStale = true;
 function setComparisonStale(stale) {
   comparisonStale = stale;
   if (stale) $('redacted-replay-status').textContent = 'Compare traces to update report reproducibility.';
-  $('save-recipe').disabled = stale;
   $('export-report').disabled = stale;
   $('export-full-report').disabled = stale;
   $('compare-inspect').setAttribute('aria-disabled', String(stale));
@@ -642,12 +718,13 @@ function comparisonIsCurrent() {
       serialize(parseBlock($(id).value)) === serialize(comparisonInputs[index]))) return true;
   } catch { /* Invalid current input is also stale. */ }
   setComparisonStale(true);
-  $('compare-status').textContent = 'Inputs changed. Compare traces to update the results.';
+  $('compare-status').textContent = '';
   return false;
 }
 function renderComparison() {
  const [a,b]=comparison; const distances=a.rounds.map((r,i)=>hammingDistance(r.state,b.rounds[i].state));
- $('final-distance').textContent = `Final ciphertext: ${hammingDistance(a.ciphertext, b.ciphertext)} of 128 bits differ.`;
+ $('final-distance').textContent = `${hammingDistance(a.ciphertext, b.ciphertext)} / 128`;
+ $('final-distance').setAttribute('aria-label', `${hammingDistance(a.ciphertext, b.ciphertext)} of 128 ciphertext bits differ`);
  if (!comparisonStale) $('redacted-replay-status').textContent = comparisonSource || currentPublicRecipe()
    ? 'This public comparison can be reproduced from the redacted report.'
    : 'The redacted report cannot reproduce this comparison because its inputs are omitted.';
@@ -663,7 +740,7 @@ function renderComparison() {
  matrix($('matrix-b'), stateB, `Execution B round ${compareRound}, ${STAGE_LABELS[compareStage]}`);
  $('hex-a').textContent = serialize(stateA);
  $('hex-b').textContent = serialize(stateB);
- $('compare-stage-distance').textContent = `${STAGE_LABELS[compareStage]}: ${hammingDistance(stateA, stateB)} of 128 bits differ.`;
+  $('compare-stage-distance').textContent = `${hammingDistance(stateA, stateB)} / 128 bits`;
  $('stage-distance-table').caption.textContent = `Round ${compareRound} bits differing by operation`;
  $('stage-distance-table').tBodies[0].replaceChildren(...Object.entries(stagesA).map(([stage, state]) => {
    const row = document.createElement('tr');
@@ -684,7 +761,15 @@ function renderComparison() {
    }
  });
  selectors('compare-rounds', compareRound, '', i => { compareRound = i; renderComparison(); });
- $('distance-chart').replaceChildren(...distances.map((distance,i)=>{const row=document.createElement('div');row.className='distance-row';const label=document.createElement('span');label.textContent=`R${i}`;const track=document.createElement('div');track.className='track';const bar=document.createElement('div');bar.style.width=`${distance/128*100}%`;track.append(bar);const value=document.createElement('span');value.textContent=`${distance} / 128`;row.append(label,track,value);return row}));
+ $('distance-chart').replaceChildren(...distances.map((distance, i) => {
+   const row = document.createElement('div'); row.className = 'distance-row';
+   row.setAttribute('aria-label', `Round ${i}: ${distance} of 128 bits differ`);
+   row.title = `Round ${i}: ${distance} / 128`;
+   const label = document.createElement('span'); label.textContent = i;
+   const track = document.createElement('div'); track.className = 'track';
+   const bar = document.createElement('div'); bar.style.height = `${distance / 128 * 100}%`;
+   track.append(bar); row.append(label, track); return row;
+ }));
  $('distance-table').tBodies[0].replaceChildren(...distances.map((distance, i) => {
    const row = document.createElement('tr');
    const round = document.createElement('th');
@@ -696,7 +781,6 @@ function renderComparison() {
    return row;
  }));
 }
-let comparisonBitFlip;
 let comparisonSource;
 function computeComparison(bitFlip, source) {
   const values = [];
@@ -718,22 +802,19 @@ function computeComparison(bitFlip, source) {
   }
   comparisonInputs = values;
   comparison = [encryptBlock(values[0], values[1]), encryptBlock(values[2], values[3])];
-  comparisonBitFlip = bitFlip;
   comparisonSource = source;
   compareStage = 'addRoundKey';
   compareRound = 0;
   setComparisonStale(false);
   renderComparison();
   $('comparison').hidden = false;
-  $('compare-status').textContent = bitFlip
-    ? `Two traces computed with ${bitFlip.target} bit ${bitFlip.bit} flipped.`
-    : 'Two traces computed.';
+  $('compare-status').textContent = '';
 }
 const runSingle = document.createElement('button');
 runSingle.type = 'button';
 runSingle.className = 'secondary';
-runSingle.textContent = 'Run A in Lab';
-$('compare-form').append(runSingle);
+runSingle.textContent = 'Open A in Lab ↗';
+$('comparison').append(runSingle);
 function readExecutionA() {
   let invalid;
   const inputs = [];
@@ -803,7 +884,7 @@ function singleIsCurrent() {
     if (['msg-a', 'key-a'].every((id, index) => serialize(parseBlock($(id).value)) === serialize(singleExecution.inputs[index]))) return true;
   } catch { /* Treat invalid inputs as a changed execution. */ }
   clearSingle();
-  $('compare-status').textContent = 'Inputs changed. Run AES to compute a new trace.';
+  $('compare-status').textContent = '';
   return false;
 }
 $('single-stage').addEventListener('change', event => {
@@ -864,44 +945,36 @@ for (const id of ['msg-a', 'msg-b', 'key-a', 'key-b']) {
     $(id).removeAttribute('aria-invalid');
     if (id === 'msg-a' || id === 'key-a') {
       clearSingle();
-      comparisonReferenceRun++;
-      $('comparison-reference-status').textContent = 'Inputs changed. Check A against the reference again.';
     }
     setComparisonStale(true);
-    $('compare-status').textContent = experimentMode.value === 'single'
-      ? 'Inputs changed. Run AES to compute a new trace.'
-      : 'Inputs changed. Recompute to update the results.';
+    $('compare-status').textContent = '';
+    compareSubmit.classList.add('needs-run');
   });
 }
 const experimentMode = $('experiment-mode');
 const compareSubmit = $('compare-form').querySelector('button[type="submit"]');
-const avalancheSettings = $('flip-index').closest('.avalanche-settings');
+const bitFlipTools = $('flip-index').closest('.bit-flip-tools');
 experimentMode.addEventListener('change', () => {
   const single = experimentMode.value === 'single';
-  const avalanche = experimentMode.value === 'avalanche';
-  for (const id of ['msg-b', 'key-b']) $(id).closest('label').hidden = single || avalanche;
-  compareSubmit.textContent = single ? 'Run AES' : avalanche ? 'Run avalanche' : 'Compare traces ↗';
-  avalancheSettings.hidden = single;
-  $('flip-bit').hidden = single || avalanche;
-  runSingle.hidden = single || avalanche;
+  $('execution-b').hidden = single;
+  document.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === experimentMode.value)));
+  compareSubmit.textContent = single ? 'Run AES' : 'Compare';
+  bitFlipTools.hidden = single;
+  runSingle.hidden = single;
   $('single-run').hidden = !single || !singleExecution;
-  if (avalanche && comparisonBitFlip &&
-      (comparisonBitFlip.target !== $('flip-target').value || comparisonBitFlip.bit !== $('flip-index').valueAsNumber)) {
-    setComparisonStale(true);
-    $('compare-status').textContent = 'Bit selection changed. Run avalanche to update the results.';
-  }
   if (single && singleExecution) singleIsCurrent();
-  $('comparison').hidden = single || !comparison || (avalanche && (!comparisonBitFlip || comparisonStale));
+  $('comparison').hidden = single || !comparison;
 });
+document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => {
+  experimentMode.value = button.dataset.mode;
+  experimentMode.dispatchEvent(new Event('change'));
+}));
 $('compare-form').addEventListener('submit', event => {
   const mode = experimentMode.value;
   event.preventDefault();
+  compareSubmit.classList.remove('needs-run');
   if (mode === 'compare') {
     computeComparison();
-    return;
-  }
-  if (mode === 'avalanche') {
-    flipSelectedBit();
     return;
   }
   const inputs = readExecutionA();
@@ -911,17 +984,13 @@ $('compare-form').addEventListener('submit', event => {
   singleStage = 'addRoundKey';
   renderSingle();
   $('single-run').hidden = false;
-  $('compare-status').textContent = 'Single trace computed.';
+  $('compare-status').textContent = '';
 });
-function invalidateAvalancheSelection() {
+function clearBitError() {
   $('flip-index').removeAttribute('aria-invalid');
-  if (experimentMode.value !== 'avalanche') return;
-  setComparisonStale(true);
-  $('comparison').hidden = true;
-  $('compare-status').textContent = 'Bit selection changed. Run avalanche to update the results.';
 }
-$('flip-index').addEventListener('input', invalidateAvalancheSelection);
-$('flip-target').addEventListener('change', invalidateAvalancheSelection);
+$('flip-index').addEventListener('input', clearBitError);
+$('flip-target').addEventListener('change', clearBitError);
 $('compare-stage').addEventListener('change', event => {
   compareStage = event.target.value;
   renderComparison();
@@ -980,47 +1049,6 @@ function exportComparison(includeInputs) {
 $('export-report').addEventListener('click', () => exportComparison(false));
 $('export-full-report').addEventListener('click', () => exportComparison(true));
 const recipeKey = 'hexfield-public-recipes-v1';
-const recipeList = $('saved-recipes');
-const secondRecipe = $('second-recipe');
-const recipeStatus = $('recipe-status');
-let recipes = [];
-
-function validRecipe(recipe) {
-  return recipe?.fixture === 'fips-197-aes128-v1' &&
-    ['message', 'key'].includes(recipe.target) && Number.isInteger(recipe.bit) &&
-    recipe.bit >= 0 && recipe.bit < 128;
-}
-
-try {
-  const saved = JSON.parse(localStorage.getItem(recipeKey) || '[]');
-  if (Array.isArray(saved)) recipes = saved.filter(validRecipe).slice(0, 12);
-} catch {
-  // A blocked or malformed storage record does not affect comparisons.
-}
-
-function renderRecipes(selected = 0) {
-  const previousSecond = Number(secondRecipe.value);
-  for (const control of [recipeList, secondRecipe]) {
-    control.replaceChildren(...recipes.map(({ target, bit }, index) =>
-      new Option(`Reference ${target}, bit ${bit}`, String(index))));
-  }
-  if (recipes.length) recipeList.selectedIndex = selected;
-  if (recipes.length) secondRecipe.selectedIndex = Math.min(previousSecond, recipes.length - 1);
-  for (const control of [recipeList, $('load-recipe'), $('remove-recipe'), $('clear-recipes')]) control.disabled = !recipes.length;
-  secondRecipe.disabled = $('compare-recipes').disabled = recipes.length < 2;
-}
-
-function replaceRecipes(next, selected, message) {
-  try {
-    if (next.length) localStorage.setItem(recipeKey, JSON.stringify(next));
-    else localStorage.removeItem(recipeKey);
-    recipes = next;
-    renderRecipes(selected);
-    recipeStatus.textContent = message;
-  } catch {
-    recipeStatus.textContent = 'Your browser could not update saved recipes.';
-  }
-}
 
 function currentPublicRecipe() {
   if (serialize(comparisonInputs[0]) !== REFERENCE_MESSAGE || serialize(comparisonInputs[1]) !== REFERENCE_KEY) return null;
@@ -1036,78 +1064,6 @@ function currentPublicRecipe() {
   return changed.length === 1 ? changed[0] : null;
 }
 
-$('save-recipe').addEventListener('click', () => {
-  if (!comparisonIsCurrent()) return;
-  const recipe = currentPublicRecipe();
-  if (!recipe) {
-    recipeStatus.textContent = 'To save a recipe, compare the public reference with exactly one bit changed.';
-    return;
-  }
-  const existing = recipes.findIndex(value => value.target === recipe.target && value.bit === recipe.bit);
-  if (existing >= 0) {
-    renderRecipes(existing);
-    recipeStatus.textContent = 'This recipe is already saved.';
-    return;
-  }
-  if (recipes.length >= 12) {
-    recipeStatus.textContent = 'Remove an old recipe before saving another.';
-    return;
-  }
-  replaceRecipes([...recipes, recipe], recipes.length, 'Public recipe saved on this device.');
-});
-
-$('load-recipe').addEventListener('click', () => {
-  const recipe = recipes[recipeList.selectedIndex];
-  if (!recipe) return;
-  $('msg-a').value = REFERENCE_MESSAGE;
-  $('key-a').value = REFERENCE_KEY;
-  comparisonReferenceRun++;
-  $('comparison-reference-status').textContent = 'Public recipe loaded. Check A against the reference again.';
-  $('flip-target').value = recipe.target;
-  $('flip-index').value = String(recipe.bit);
-  clearSingle();
-  if (experimentMode.value === 'single') {
-    experimentMode.value = 'avalanche';
-    experimentMode.dispatchEvent(new Event('change'));
-  }
-  flipSelectedBit();
-  recipeStatus.textContent = 'Public recipe loaded and recomputed.';
-});
-
-$('compare-recipes').addEventListener('click', () => {
-  const baseline = recipes[recipeList.selectedIndex];
-  const candidate = recipes[secondRecipe.selectedIndex];
-  if (!baseline || !candidate) return;
-  for (const [side, recipe] of [['a', baseline], ['b', candidate]]) {
-    const values = [parseBlock(REFERENCE_MESSAGE), parseBlock(REFERENCE_KEY)];
-    const target = values[recipe.target === 'message' ? 0 : 1];
-    target[Math.floor(recipe.bit / 8)] ^= 0x80 >> (recipe.bit % 8);
-    $(`msg-${side}`).value = serialize(values[0]);
-    $(`key-${side}`).value = serialize(values[1]);
-  }
-  clearSingle();
-  comparisonReferenceRun++;
-  $('comparison-reference-status').textContent = 'Saved inputs loaded. Check A against the reference again.';
-  experimentMode.value = 'compare';
-  experimentMode.dispatchEvent(new Event('change'));
-  computeComparison(undefined, {
-    fixture: baseline.fixture,
-    baseline: { target: baseline.target, bit: baseline.bit },
-    candidate: { target: candidate.target, bit: candidate.bit },
-  });
-  recipeStatus.textContent = 'Compared both saved public recipes.';
-});
-
-$('remove-recipe').addEventListener('click', () => {
-  const selected = recipeList.selectedIndex;
-  if (selected >= 0) replaceRecipes(recipes.filter((_, index) => index !== selected), 0, 'Public recipe removed.');
-});
-$('clear-recipes').addEventListener('click', () => {
-  if (recipes.length && window.confirm('Remove all saved public recipes from this device?')) {
-    replaceRecipes([], 0, 'Saved public recipes removed.');
-  }
-});
-renderRecipes();
 
 $('compare-form').requestSubmit();
 
@@ -1173,11 +1129,7 @@ function assignWorkshopProgress(value) {
 setupWorkshopBridge($('connect-workshop-sync'), {
   experiment: {
     key: recipeKey,
-    apply(value) {
-      recipes = value ?? [];
-      renderRecipes();
-      recipeStatus.textContent = 'Public recipes updated from Cloud Vault.';
-    },
+    apply() { /* Existing synced recipes are retained without a Playground editor. */ },
   },
   progress: {
     key: storageKey,
@@ -1246,12 +1198,6 @@ function resetLearningProgress() {
 }
 window.addEventListener('storage', event => {
   if (event.storageArea !== localStorage) return;
-  if (event.key === recipeKey || event.key === null) {
-    try {
-      recipes = workshopValue('experiment', JSON.parse(event.newValue ?? 'null')) ?? [];
-      renderRecipes();
-    } catch { /* A malformed write in another tab leaves the current recipes visible. */ }
-  }
   if (event.key !== storageKey && event.key !== null) return;
   if (event.newValue === null) {
     resetLearningProgress();
@@ -1293,11 +1239,15 @@ $('quiz-hint').addEventListener('click', () => {
   saveProgress();
 });
 function reportMastery() {
-  const checks = `${completedLessons.size} of ${lessons.length} topic checks correct.`;
-  const reviewed = `${reviewedLessons.size} of ${lessons.length} topics reviewed.`;
-  const best = challengeBest > 0 ? `Best challenge: ${challengeBest} of 10.` : 'Use the final challenge to assess mastery.';
-  const applied = `${practicedLessons.size} of ${lessons.length} practice tasks solved.`;
-  $('academy-score').textContent = [checks, reviewed, applied, best].join(' ');
+  const metrics = [[completedLessons.size, 'Checks'], [reviewedLessons.size, 'Reviewed'], [practicedLessons.size, 'Practice']];
+  $('academy-score').replaceChildren(...metrics.map(([count, name]) => {
+    const stat = document.createElement('div'); stat.className = 'progress-stat';
+    const value = document.createElement('strong'); value.textContent = count;
+    const label = document.createElement('span'); label.textContent = name;
+    const meter = document.createElement('progress'); meter.max = lessons.length; meter.value = count;
+    meter.setAttribute('aria-label', `${name}: ${count} / ${lessons.length}`);
+    stat.append(value, label, meter); return stat;
+  }));
 }
 const referenceTrace = encryptBlock(parseBlock(REFERENCE_MESSAGE), parseBlock(REFERENCE_KEY));
 const stateBuilderBytes = parseBlock(REFERENCE_MESSAGE);
@@ -1853,10 +1803,14 @@ function renderLessonExample() {
 lessonRound.addEventListener('change', renderLessonExample);
 
 function renderLessonPart() {
-  const lesson = lessons[lessonIndex];
-  for (const button of $('lesson-stages').querySelectorAll('button')) {
-    button.setAttribute('aria-pressed', String(button.dataset.part === lessonPart));
+  const parts = ['learn', 'watch', 'try', 'review'];
+  for (const step of $('lesson-stages').querySelectorAll('[data-part]')) {
+    step.classList.toggle('current', step.dataset.part === lessonPart);
+    step.classList.toggle('done', parts.indexOf(step.dataset.part) < parts.indexOf(lessonPart));
+    if (step.dataset.part === lessonPart) step.setAttribute('aria-current', 'step');
+    else step.removeAttribute('aria-current');
   }
+  $('lesson-previous').disabled = lessonPart === 'learn' && lessonOrder.indexOf(lessonIndex) === 0;
   $('lesson-body').hidden = lessonPart !== 'learn';
   $('lesson-detail').hidden = lessonPart !== 'learn';
   $('lesson-watch').hidden = lessonPart !== 'watch';
@@ -1874,14 +1828,10 @@ function renderLessonPart() {
   $('lesson-review').hidden = lessonPart !== 'review';
   $('lesson-review-practice').hidden = lessonPart !== 'review';
   const lessonPosition = lessonOrder.indexOf(lessonIndex);
-  $('lesson-next').hidden = lessonPart !== 'review' || lessonPosition === lessonOrder.length - 1;
-  $('lesson-challenge').hidden = lessonPart !== 'review' || lessonIndex !== lessons.length - 1;
-  if (lessonPosition < lessonOrder.length - 1) $('lesson-next').textContent = `Next module: ${lessons[lessonOrder[lessonPosition + 1]].title}`;
-  $('lesson-review').textContent = answerFeedback || (completedLessons.has(lessonIndex)
-    ? 'Topic check completed. ' + lesson.explanation
-    : 'Try the topic check to get feedback on your answer.');
-  const attempts = practiceAttempts[lessonIndex];
-  $('lesson-review').textContent += ` Practice: ${practicedLessons.has(lessonIndex) ? 'solved' : 'not yet solved'}, ${attempts} attempt(s), ${hintUses[lessonIndex]} hint(s) requested.`;
+  $('lesson-next').hidden = false;
+  $('lesson-challenge').hidden = true;
+  $('lesson-next').textContent = lessonPart === 'review' && lessonPosition === lessonOrder.length - 1 ? 'Challenge →' : 'Next →';
+  $('lesson-review').textContent = completedLessons.has(lessonIndex) ? '✓ Topic complete' : 'Ready to practice?';
 }
 
 function renderLesson() {
@@ -1891,7 +1841,11 @@ function renderLesson() {
     const entry = lessons[i];
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = `${String(position + 1).padStart(2, '0')}  ${entry.title}${completedLessons.has(i) ? ' ✓' : ''}`;
+    const number = document.createElement('span'); number.className = 'lesson-index'; number.textContent = String(position + 1).padStart(2, '0');
+    const title = document.createElement('span'); title.className = 'lesson-name'; title.textContent = entry.title;
+    const check = document.createElement('span'); check.className = 'lesson-completed'; check.textContent = completedLessons.has(i) ? '✓' : '';
+    button.append(number, title, check);
+    button.setAttribute('aria-label', entry.title);
     button.dataset.lessonIndex = String(i);
     button.setAttribute('aria-pressed', String(i === lessonIndex));
     button.addEventListener('click', () => {
@@ -1903,17 +1857,18 @@ function renderLesson() {
     });
     return button;
   }));
-  $('lesson-number').textContent = `Module ${lessonOrder.indexOf(lessonIndex) + 1} of ${lessons.length}`;
+  $('lesson-number').textContent = '';
   $('lesson-title').textContent = lesson.title;
   $('lesson-body').textContent = lesson.body;
-  $('lesson-detail').replaceChildren(...lessonDetails[lessonIndex].map(text => {
+  $('lesson-detail').open = false;
+  $('lesson-detail-content').replaceChildren(...lessonDetails[lessonIndex].map(text => {
     const paragraph = document.createElement('p');
     paragraph.textContent = text;
     return paragraph;
   }));
   const misconception = document.createElement('p');
   misconception.textContent = 'Common misconception: ' + lessonMisconceptions[lessonIndex];
-  $('lesson-detail').append(misconception);
+  $('lesson-detail-content').append(misconception);
   $('lesson-example').textContent = lesson.example;
   $('lesson-round-picker').hidden = lessonIndex !== 7;
   lessonRound.value = '10';
@@ -1952,32 +1907,32 @@ function renderLesson() {
   $('practice-hint-text').textContent = '';
   renderLessonPart();
 }
-$('lesson-stages').addEventListener('click', event => {
-  const button = event.target.closest('button[data-part]');
-  if (!button) return;
-  lessonPart = button.dataset.part;
-  if (lessonPart === 'review') {
-    reviewedLessons.add(lessonIndex);
-    reportMastery();
-    saveProgress();
-  }
-  renderLessonPart();
-});
 $('lesson-review-practice').addEventListener('click', () => {
   lessonPart = 'try';
   renderLessonPart();
   $('quiz').querySelector('input[name="answer"]').focus();
 });
-$('lesson-next').addEventListener('click', () => {
+function advanceLesson(direction) {
+  const parts = ['learn', 'watch', 'try', 'review'];
+  const next = parts.indexOf(lessonPart) + direction;
   const position = lessonOrder.indexOf(lessonIndex);
-  if (lessonPart !== 'review' || position >= lessonOrder.length - 1) return;
-  lessonIndex = lessonOrder[position + 1];
-  lessonPart = 'learn';
-  answerFeedback = '';
-  renderLesson();
-  $('lesson-title').setAttribute('tabindex', '-1');
-  $('lesson-title').focus();
-});
+  if (next >= 0 && next < parts.length) {
+    lessonPart = parts[next];
+    if (lessonPart === 'review') { reviewedLessons.add(lessonIndex); reportMastery(); saveProgress(); }
+    renderLessonPart();
+  } else if (position + direction >= 0 && position + direction < lessonOrder.length) {
+    lessonIndex = lessonOrder[position + direction];
+    lessonPart = direction > 0 ? 'learn' : 'review';
+    answerFeedback = '';
+    renderLesson();
+  } else if (direction > 0) {
+    const heading = $('mastery-challenge').querySelector('h3');
+    heading.tabIndex = -1;
+    navigateTo('mastery-challenge', heading);
+  }
+}
+$('lesson-next').addEventListener('click', () => advanceLesson(1));
+$('lesson-previous').addEventListener('click', () => advanceLesson(-1));
 $('lesson-challenge').addEventListener('click', event => {
   event.preventDefault();
   const heading = $('mastery-challenge').querySelector('h3');
@@ -2016,7 +1971,6 @@ $('lesson-return-lab').addEventListener('click', event => {
     selectedWord = savedLabView.word;
     labMode.value = savedLabView.mode;
     $('playback').hidden = labMode.value !== 'Watch';
-    $('deep-dive').hidden = labMode.value !== 'Deep Dive';
     render();
   } else {
     $('status').textContent = 'The trace changed while you were learning. Showing the current trace.';
@@ -2049,7 +2003,7 @@ $('quiz').addEventListener('submit', event => {
     reportMastery();
     saveProgress();
     const button = $('lesson-list').querySelector(`[data-lesson-index="${lessonIndex}"]`);
-    if (!button.textContent.endsWith(' ✓')) button.textContent += ' ✓';
+    button.querySelector('.lesson-completed').textContent = '✓';
   }
   answerFeedback = (correct ? 'Correct. ' : 'Try again. ') + lesson.explanation;
   $('quiz-result').textContent = answerFeedback;
@@ -2068,7 +2022,8 @@ document.querySelector('.mobile-nav details').addEventListener('keydown', event 
   }
 });
 initializeNavigation(path => {
-  if (path !== '/lab') pausePlayback();
+  if (path !== '/lab') { pausePlayback(); stopKeyPlayback(); clearMotion(); }
+  else requestAnimationFrame(renderStage);
 });
 
 let connectivityCheck = 0;
@@ -2088,8 +2043,8 @@ async function showConnectivity() {
   try {
     // Keep this cache name and shell list aligned with the service worker.
     const names = await caches.keys();
-    if (!names.includes('hexfield-shell-v53')) throw new Error('Shell cache missing');
-    const cache = await caches.open('hexfield-shell-v53');
+    if (!names.includes('hexfield-shell-v54')) throw new Error('Shell cache missing');
+    const cache = await caches.open('hexfield-shell-v54');
     const required = ['/', '/index.html', '/style.css', '/src/app.js', '/src/navigation.js', '/src/exercises.js', '/src/aes.js', '/src/aesx-draft.js', '/src/protect-preview.js'];
     const cached = await Promise.all(required.map(path => cache.match(new URL(path, location.origin).href)));
     if (run !== connectivityCheck) return;
@@ -2102,101 +2057,6 @@ for (const event of ['online', 'offline']) window.addEventListener(event, showCo
 navigator.serviceWorker?.addEventListener('controllerchange', showConnectivity);
 showConnectivity();
 
-const toolSearch = $('tool-search');
-const toolQuery = $('tool-query');
-const toolMatches = $('tool-matches');
-const toolTargets = [
-  ['AES Lab', 'round-label', 'Inspect AES rounds and the state matrix', 'subbytes sub bytes shiftrows shift rows mixcolumns mix columns xor sbox s-box'],
-  ['Academy', 'academy', 'Learn AES with lessons and practice', 'mastery exercises'],
-  ['Playground', 'playground', 'Compare changes in plaintext and keys', 'avalanche bit report'],
-  ['Encrypt & Open', 'protect', 'Encrypt a file with a password', 'protect aesx'],
-  ['Help', 'about', 'Find guidance on privacy and offline use', 'theme reduce motion keyboard'],
-  ['Project Showcase', 'showcase', 'Run guided examples and reference vectors', 'free professor evaluator'],
-  ['Key Schedule', 'key-label', 'Inspect key expansion and round keys', 'words rcon'],
-  ['Receive a package', 'receive', 'Open and decrypt a protected file', 'password aesx'],
-  ['Local Key Center', 'key-center', 'Generate and manage keys', 'key generator unlock'],
-  ['Local Vault', 'vault', 'Open saved ciphertext packages', 'storage'],
-];
-
-function normalizeSearch(value) {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-}
-
-function updateToolMatches() {
-  const query = normalizeSearch(toolQuery.value);
-  const terms = query.split(' ').filter(Boolean);
-  const matches = toolTargets.map(target => {
-    const [name, , description, keywords] = target;
-    const title = normalizeSearch(name);
-    const searchable = normalizeSearch(`${name} ${description} ${keywords}`);
-    const titleMatches = terms.filter(term => title.includes(term)).length;
-    const exactMatch = title === query ? 1 : 0;
-    const score = terms.every(term => searchable.includes(term)) ? titleMatches + exactMatch : -1;
-    return { target, score };
-  }).filter(({ score }) => score >= 0).sort((first, second) => second.score - first.score);
-
-  toolMatches.replaceChildren(...matches.map(({ target: [name, id, description] }) => {
-    const item = document.createElement('li');
-    const link = document.createElement('a');
-    const label = document.createElement('strong');
-    const detail = document.createElement('small');
-    link.href = pageLink(id);
-    link.setAttribute('aria-label', name);
-    detail.id = `search-detail-${id}`;
-    link.setAttribute('aria-describedby', detail.id);
-    label.textContent = name;
-    detail.textContent = description;
-    link.append(label, detail);
-    link.addEventListener('click', event => {
-      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) toolSearch.close();
-    });
-    item.append(link);
-    return item;
-  }));
-  $('search-empty').hidden = matches.length > 0;
-  toolMatches.scrollTop = 0;
-}
-
-function openToolSearch() {
-  if (!toolSearch.open) {
-    toolQuery.value = '';
-    updateToolMatches();
-    toolSearch.showModal();
-  }
-  toolQuery.focus();
-}
-$('open-search').addEventListener('click', openToolSearch);
-toolQuery.addEventListener('input', updateToolMatches);
-toolSearch.addEventListener('click', event => {
-  if (event.target === toolSearch) toolSearch.close();
-});
-toolSearch.addEventListener('keydown', event => {
-  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    toolSearch.close();
-    return;
-  }
-  const links = [...toolMatches.querySelectorAll('a')];
-  const index = links.indexOf(document.activeElement);
-  const inQuery = document.activeElement === toolQuery;
-  if (event.key === 'Enter' && inQuery && links[0]) {
-    event.preventDefault();
-    links[0].click();
-  } else if (event.key === 'ArrowDown' && (inQuery || index >= 0)) {
-    event.preventDefault();
-    links[index + 1]?.focus();
-  } else if (event.key === 'ArrowUp' && index >= 0) {
-    event.preventDefault();
-    (links[index - 1] || toolQuery).focus();
-  }
-});
-document.addEventListener('keydown', event => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-    event.preventDefault();
-    openToolSearch();
-  }
-});
 
 const referenceChallenge = [
   ['State layout', 'Which plaintext byte is at zero-based row 2, column 3?', 'EE', 'Count to byte index 4 × 3 + 2 = 14.'],
@@ -2213,6 +2073,23 @@ const referenceChallenge = [
 let challenge = referenceChallenge.map(item => [...item]);
 let challengeScored = false;
 let challengeFields = [];
+let challengePosition = 0;
+function showChallengeQuestion() {
+  const rows = [...$('challenge-questions').children];
+  rows.forEach((row, index) => { row.hidden = index !== challengePosition; });
+  $('challenge-position').textContent = `${challengePosition + 1} / ${challenge.length}`;
+  $('challenge-previous').disabled = challengePosition === 0;
+  $('challenge-next').hidden = challengePosition === challenge.length - 1;
+  $('score-challenge').hidden = challengePosition !== challenge.length - 1 || challengeScored;
+  $('challenge-progress').replaceChildren(...rows.map((row, index) => {
+    const step = document.createElement('span');
+    step.classList.toggle('active', index === challengePosition);
+    step.classList.toggle('answered', !!row.querySelector('input').value.trim());
+    return step;
+  }));
+}
+$('challenge-previous').addEventListener('click', () => { challengePosition--; showChallengeQuestion(); });
+$('challenge-next').addEventListener('click', () => { challengePosition++; showChallengeQuestion(); });
 const challengeHints = [
   'State bytes fill each column from top to bottom.',
   'Use the previous word and the word four positions earlier; every fourth word also needs RotWord, SubWord and Rcon.',
@@ -2243,7 +2120,10 @@ function renderChallenge() {
   hint.setAttribute('role', 'status');
   hintButton.type = 'button';
   hintButton.className = 'secondary';
-  hintButton.textContent = `Hint for question ${index + 1}`;
+  hintButton.textContent = '?';
+  hintButton.classList.add('hint-button');
+  hintButton.setAttribute('aria-label', `Hint for question ${index + 1}`);
+  hintButton.title = 'Hint';
   hintButton.addEventListener('click', () => {
     hint.textContent = challengeHints[index];
     const lesson = challengeLessons[index];
@@ -2253,22 +2133,24 @@ function renderChallenge() {
     }
   });
   input.setAttribute('aria-describedby', `${hint.id} ${feedback.id}`);
-  label.append(`${index + 1}. ${skill}: ${prompt}`, input);
+  const topic = document.createElement('h4'); topic.textContent = skill;
+  row.append(topic);
+  label.append(prompt, input);
   row.append(label, hintButton, hint, feedback);
   $('challenge-questions').append(row);
   return { input, feedback };
  });
+ challengePosition = 0;
+ showChallengeQuestion();
 }
 renderChallenge();
 const challengeLessons = [1, 6, 3, 4, 5, 2, 7, 7, 7, null];
 function renderRemediation() {
   const container = $('academy-remediation');
   container.replaceChildren();
-  if (!lastChallengeMisses) return;
+  if (!lastChallengeMisses?.length) return;
   const description = document.createElement('p');
-  description.textContent = lastChallengeMisses.length
-    ? 'Suggested practice from your most recent challenge:'
-    : 'No missed questions in your most recent challenge.';
+  description.textContent = 'Review';
   container.append(description);
   const topics = [...new Set(lastChallengeMisses.map(index => challengeLessons[index]))];
   for (const topic of topics) {
@@ -2317,13 +2199,19 @@ function startFreshChallenge(focus = true) {
   challenge[8] = ['Ciphertext verification', `Expected ciphertext: ${serialize(expectedCiphertext)}. Candidate ciphertext: ${serialize(candidate)}. Do they match exactly? Enter yes or no.`, matches ? 'yes' : 'no', 'Compare all 16 bytes, not only the first few digits.'];
   challengeScored = false;
   $('score-challenge').disabled = false;
-  $('challenge-score').textContent = 'Fresh challenge ready. Previous answers have been cleared.';
+  $('challenge-score').textContent = '';
   renderChallenge();
   if (focus) challengeFields[0].input.focus();
 }
 $('new-challenge').addEventListener('click', () => startFreshChallenge());
 $('challenge-form').addEventListener('submit', event => {
   event.preventDefault();
+  if (!challengeScored && challengePosition < challenge.length - 1) {
+    challengePosition++;
+    showChallengeQuestion();
+    challengeFields[challengePosition].input.focus();
+    return;
+  }
   if (challengeScored) return;
   challengeScored = true;
   $('score-challenge').disabled = true;
@@ -2365,15 +2253,5 @@ $('challenge-form').addEventListener('submit', event => {
   reportMastery();
   saveProgress();
   const mastery = score / challenge.length >= 0.85;
-  $('challenge-score').textContent = `${score} of ${challenge.length} correct. ${mastery ? 'Mastery reached.' : 'Review the missed questions, then start a fresh challenge.'}`;
+  $('challenge-score').textContent = `${score} / ${challenge.length}${mastery ? ' · Mastered ✓' : ''}`;
 });
-
-// Archived FIPS 197 (2001), Appendix C.1, forward-cipher example:
-// https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197.pdf#page=41
-// Each row follows the round's operation order, then lists its round key.
-const referenceFixtures = [
-  { id: 'fips-197-aes128-v1', name: 'Standard example', source: 'NIST FIPS 197 (2001), Appendix C.1',
-    message: REFERENCE_MESSAGE, key: REFERENCE_KEY, ciphertext: '69C4E0D86A7B0430D8CDB78070B4C55A' },
-  { id: 'aes128-zero-v1', name: 'All-zero block and key', source: 'Project 6 reference vector, independently checked with OpenSSL',
-    message: '0'.repeat(32), key: '0'.repeat(32), ciphertext: '66E94BD4EF8A2C3B884CFA59CA342B2E' },
-];
