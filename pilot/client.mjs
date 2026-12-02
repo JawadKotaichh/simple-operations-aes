@@ -1,16 +1,16 @@
 import { api, setupStorage } from './storage-ui.mjs';
-import { setupAccount } from './account.mjs';
-import { setupWorkshopSync } from './workshop-ui.mjs';
 import { setupProtectShare } from './protect-share.mjs';
-import { byId, click, element, status } from './ui.mjs';
+import { byId, click, status } from './ui.mjs';
 import { accountSession } from './session.mjs';
-import { WORKSHOP_CHANNEL } from '../src/workshop-sync.js';
-
-const noticeTypes = ['link', 'sync'];
 
 let workspace;
 let redeemToken;
 let activationVersion = 0;
+let pendingShare;
+
+export function prepareSecureShare(packageText) {
+  pendingShare = packageText;
+}
 
 click('redeem-button', async () => {
   const token = redeemToken;
@@ -47,38 +47,38 @@ export async function activateConnected() {
 
 async function boot() {
   const policy = await api('policy');
-  // Confirm that the configured workspace loaded. Sharing still requires its
-  // own authenticated handoff; connecting does not require enabling data sync.
-  if (window.opener && location.hash === '#workshop') {
-    window.opener.postMessage({ channel: WORKSHOP_CHANNEL, nonce: crypto.randomUUID(),
-      kind: 'preferences', action: 'read' }, new URL(policy.workshopOrigin, location.origin).origin);
-  }
   let client;
   const getClient = () => client;
-  const initialPreferences = () => ({ notifications: false, notice: {}, sync: {} });
-  let preferences = initialPreferences();
-  const getPreferences = () => preferences;
-  const seen = new Set();
+  const storage = setupStorage(getClient);
+  const protectShare = setupProtectShare(getClient, storage, showPage, new URL(policy.workshopOrigin, location.origin).origin);
+  const signIn = byId('github-signin');
+  let loginCheck = 0;
 
-  function notice(kind, text, eventId) {
-    if (!preferences.notifications || preferences.notice[kind] === false || (eventId && seen.has(eventId))) return;
-    if (eventId) seen.add(eventId);
-    if (seen.size > 1000) seen.delete(seen.values().next().value);
-    const list = byId('activity');
-    list.prepend(element('li', text));
-    byId('activity-empty').hidden = true;
-    byId('clear-activity').hidden = false;
-    if (list.children.length > 25) list.lastChild.remove();
+  function isSharing() {
+    return location.pathname === '/connected' &&
+      ['#protect-share', '#protect-link'].includes(location.hash);
   }
 
-  const storage = setupStorage(getClient, policy, getPreferences, notice);
-  const workshop = setupWorkshopSync(getClient, getPreferences, notice, policy);
-  const account = setupAccount(getClient, storage, async user => {
-    try { localStorage.removeItem('hexfield.pilot.preferences.' + user); } catch { /* Browser storage can be unavailable. */ }
-    disconnect();
-    status('Account deleted.');
+  signIn.addEventListener('click', () => {
+    if (signIn.target !== '_blank') return;
+    const check = ++loginCheck;
+    const deadline = Date.now() + 10 * 60_000;
+    async function checkSession() {
+      if (check !== loginCheck || !isSharing() || Date.now() >= deadline) return;
+      const session = await api('session').catch(() => null);
+      if (check !== loginCheck || !isSharing()) return;
+      if (session) {
+        try {
+          await activateConnected();
+          return;
+        } catch {
+          if (check !== loginCheck) return;
+        }
+      }
+      setTimeout(checkSession, 1200);
+    }
+    setTimeout(checkSession, 1200);
   });
-  const protectShare = setupProtectShare(getClient, storage, showPage, new URL(policy.workshopOrigin, location.origin).origin);
 
   function showPage(id, focus = false) {
     for (const control of byId('workspace').querySelectorAll('nav [data-panel]')) {
@@ -86,84 +86,22 @@ async function boot() {
       byId(control.dataset.panel).hidden = control.dataset.panel !== id;
     }
     if (focus) byId(id + '-heading').focus();
-    if (id === 'cloud-vault') {
-      storage.updateVaultForm();
-      void storage.refreshVault();
-    }
     if (id === 'files') void storage.refreshFiles();
     if (id === 'shares') void storage.refreshLinks();
-    if (id === 'account') void account.refresh().catch(() => status('Device information unavailable.'));
   }
 
   for (const control of byId('workspace').querySelectorAll('nav [data-panel]')) {
     control.addEventListener('click', () => showPage(control.dataset.panel, true));
   }
-  click('vault-upload-settings', () => {
-    const category = byId('vault-upload').elements.namedItem('kind').value;
-    showPage('account');
-    byId('account-preferences').open = true;
-    byId('account-preferences').querySelector(`[data-sync="${category}"]`).focus();
-  });
-
-  function loadPreferences(id) {
-    preferences = initialPreferences();
-    try {
-      const value = JSON.parse(localStorage.getItem('hexfield.pilot.preferences.' + id));
-      preferences.notifications = value?.notifications === true;
-      for (const type of noticeTypes) preferences.notice[type] = value?.notice?.[type] !== false;
-      for (const name of ['package', 'experiment', 'progress', 'preferences']) preferences.sync[name] = value?.sync?.[name] === true;
-    } catch { /* Browser storage is optional for preferences. */ }
-    byId('notifications').checked = preferences.notifications;
-    for (const control of byId('notice-types').querySelectorAll('[data-notice]')) {
-      control.checked = preferences.notice[control.dataset.notice] !== false;
-      control.disabled = !preferences.notifications;
-    }
-    for (const checkbox of document.querySelectorAll('[data-sync]')) checkbox.checked = preferences.sync[checkbox.dataset.sync];
-  }
-
-  for (const checkbox of document.querySelectorAll('#notifications, [data-sync], [data-notice]')) {
-    checkbox.addEventListener('change', () => {
-      if (checkbox.dataset.sync) preferences.sync[checkbox.dataset.sync] = checkbox.checked;
-      else if (checkbox.dataset.notice) preferences.notice[checkbox.dataset.notice] = checkbox.checked;
-      else preferences[checkbox.id] = checkbox.checked;
-      if (checkbox.id === 'notifications') {
-        for (const control of byId('notice-types').querySelectorAll('[data-notice]')) control.disabled = !checkbox.checked;
-      }
-      try {
-        localStorage.setItem('hexfield.pilot.preferences.' + client.getUserId(), JSON.stringify(preferences));
-      } catch { status('Preferences apply until this tab closes.'); }
-      if (checkbox.dataset.sync) workshop.refresh();
-    });
-  }
-  function clearActivity() {
-    byId('activity').replaceChildren();
-    byId('activity-empty').hidden = false;
-    byId('clear-activity').hidden = true;
-  }
-  click('clear-activity', clearActivity);
-
-  function connect(session) {
-    client = accountSession(session);
-    byId('connection').textContent = '@' + session.login;
-    loadPreferences(session.accountId);
-    byId('signin').hidden = true;
-    byId('workspace').hidden = false;
-    showPage('files');
-    status('');
-  }
 
   function disconnect() {
     activationVersion += 1;
     client = undefined;
-    workshop.stop();
     byId('workspace').hidden = true;
     byId('signin').hidden = false;
     byId('connection').textContent = '';
-    account.clear();
     protectShare.clear();
     storage.clear();
-    clearActivity();
-    seen.clear();
   }
 
   window.addEventListener('hexfield-session-expired', event => {
@@ -173,28 +111,36 @@ async function boot() {
     }
   });
   click('logout', async () => {
+    if (!client) return;
     await client.logout();
     disconnect();
     status('Signed out.');
   });
+
   return (url, session) => {
-    const intent = url.hash === '#workshop-sync-panel' ? 'workshop' : url.hash.slice(1);
-    const signIn = byId('github-signin');
-    signIn.href = '/auth/github' + (['workshop', 'protect-link'].includes(intent) ? '?from=' + intent : '');
+    const fromProtect = isSharing() && Boolean(pendingShare || url.hash === '#protect-share' || window.opener);
+    signIn.href = '/auth/github' + (fromProtect ? '?from=protect-link' : '');
+    signIn.target = fromProtect ? '_blank' : '_self';
+    signIn.rel = 'noopener';
     signIn.hidden = !policy.githubSignIn;
-    byId('share-signin-hint').hidden = !policy.githubSignIn || intent !== 'protect-link';
+    byId('share-signin-hint').hidden = !policy.githubSignIn || !fromProtect;
     byId('github-unavailable').hidden = policy.githubSignIn;
 
     if (session) {
-      if (client?.getSessionId() !== session.id) {
+      loginCheck += 1;
+      const newSession = client?.getSessionId() !== session.id;
+      if (newSession) {
         if (client) disconnect();
-        connect(session);
+        client = accountSession(session);
+        byId('connection').textContent = '@' + session.login;
+        status('');
       }
       byId('signin').hidden = true;
       byId('workspace').hidden = false;
-      if (intent === 'workshop') {
-        showPage('cloud-vault');
-        byId('workshop-sync-panel').open = true;
+      if (newSession) showPage('files');
+      if (fromProtect && pendingShare) {
+        protectShare.stage(pendingShare);
+        pendingShare = undefined;
       }
       protectShare.show();
     } else {

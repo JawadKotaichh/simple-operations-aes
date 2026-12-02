@@ -12,6 +12,6 @@ In a serialized state, byte index `4 * column + row` maps to the cell at that ro
 
 ## Verify the implementation
 
-Run `npm test` for lookup-table, known-answer, round-state, key-schedule and OpenSSL comparisons. Run `npm run test:browser` for the browser walkthrough. [Testing instructions](../../TESTING.md)
+Run `npm test` for lookup-table, known-answer, round-state, key-schedule and legacy AESX compatibility checks. Run `npm run test:browser` for the browser walkthrough. [Testing instructions](../../TESTING.md)
 
 The Lab displays intermediate states and keys for teaching. Use public examples in the Lab.

@@ -1,3 +1,5 @@
+import { openGcm, sealGcm, unwrapKey, wrapKey } from './secure.js';
+
 /** @typedef {{ name: string, type: 'text' | 'file', bytes: Uint8Array, mime?: string }} DraftEntry */
 /** @typedef {Omit<DraftEntry, 'bytes'> & { bytes: Uint8Array | Blob }} PackageEntry */
 /** @typedef {{ mode: 'key' | 'generated' | 'password', secret: string }} PackageAccess */
@@ -118,16 +120,11 @@ export function validateAccessSecret(mode, secret) {
   }
 }
 
-/** @param {Header} header @param {string} secret @param {'wrapKey' | 'unwrapKey'} usage */
-async function wrappingKey(header, secret, usage) {
+/** @param {Header} header @param {string} secret */
+async function wrappingKey(header, secret) {
   if (header.alg === keyAlgorithm) {
     validateAccessSecret('key', secret);
-    const raw = Uint8Array.from(secret.match(/../g) ?? [], byte => Number.parseInt(byte, 16));
-    try {
-      return await crypto.subtle.importKey('raw', raw, 'AES-KW', false, [usage]);
-    } finally {
-      raw.fill(0);
-    }
+    return Uint8Array.from(secret.match(/../g) ?? [], byte => Number.parseInt(byte, 16));
   }
   validateAccessSecret('password', secret);
   const password = encoder.encode(secret);
@@ -136,11 +133,11 @@ async function wrappingKey(header, secret, usage) {
     const salt = new Uint8Array(prefix.length + 16);
     salt.set(prefix);
     salt.set(decode(header.p2s), prefix.length);
-    const material = await crypto.subtle.importKey('raw', password, 'PBKDF2', false, ['deriveKey']);
-    return await crypto.subtle.deriveKey(
+    const material = await crypto.subtle.importKey('raw', password, 'PBKDF2', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits(
       { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: header.p2c },
-      material, { name: 'AES-KW', length: 128 }, false, [usage],
-    );
+      material, 128,
+    ));
   } finally {
     password.fill(0);
   }
@@ -182,6 +179,7 @@ export async function buildPackage(entries, access, { signal, onProgress } = {})
   const header = accessHeader(access);
   const protectedHeader = encode(encoder.encode(JSON.stringify(header)));
   const nonce = crypto.getRandomValues(new Uint8Array(12));
+  let wrapping, content;
   try {
     for (const [index, { bytes }] of entries.entries()) {
       signal?.throwIfAborted();
@@ -201,20 +199,20 @@ export async function buildPackage(entries, access, { signal, onProgress } = {})
       }
     }
     onProgress?.('Preparing the unlock method.');
-    const wrapping = await wrappingKey(header, access.secret, 'wrapKey');
+    wrapping = await wrappingKey(header, access.secret);
     signal?.throwIfAborted();
-    const content = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 128 }, true, ['encrypt']);
-    const wrapped = new Uint8Array(await crypto.subtle.wrapKey('raw', content, wrapping, 'AES-KW'));
+    content = crypto.getRandomValues(new Uint8Array(16));
+    const wrapped = wrapKey(content, wrapping);
     signal?.throwIfAborted();
     onProgress?.('Encrypting and authenticating the package.');
     signal?.throwIfAborted();
-    const sealed = new Uint8Array(await crypto.subtle.encrypt({
-      name: 'AES-GCM', iv: nonce, additionalData: encoder.encode(protectedHeader), tagLength: 128,
-    }, content, payload));
+    const sealed = await sealGcm(payload, content, nonce, encoder.encode(protectedHeader), signal);
     signal?.throwIfAborted();
     return [protectedHeader, encode(wrapped), encode(nonce),
       encode(sealed.subarray(0, -16)), encode(sealed.subarray(-16))].join('.');
   } finally {
+    wrapping?.fill(0);
+    content?.fill(0);
     payload.fill(0);
   }
 }
@@ -304,25 +302,24 @@ export function inspectPackage(serialized) {
 export async function openPackage(serialized, secret, signal) {
   signal?.throwIfAborted();
   const { header, segments: [protectedHeader, wrapped, nonce, ciphertext, tag] } = envelope(serialized);
-  let payload;
+  let payload, wrapping, content;
   try {
     const ciphertextLength = Math.floor(ciphertext.length * 3 / 4);
     if (ciphertextLength > MAX_PAYLOAD) throw new Error('Ciphertext exceeds limit.');
     for (const segment of [wrapped, nonce, ciphertext, tag]) validateEncoding(segment);
-    const wrapping = await wrappingKey(header, secret, 'unwrapKey');
+    wrapping = await wrappingKey(header, secret);
     signal?.throwIfAborted();
-    const content = await crypto.subtle.unwrapKey(
-      'raw', decode(wrapped), wrapping, 'AES-KW', { name: 'AES-GCM', length: 128 }, false, ['decrypt'],
-    );
+    content = unwrapKey(decode(wrapped), wrapping);
     const sealed = new Uint8Array(ciphertextLength + 16);
     decodeInto(sealed.subarray(0, ciphertextLength), ciphertext);
     decodeInto(sealed.subarray(ciphertextLength), tag);
-    payload = new Uint8Array(await crypto.subtle.decrypt({
-      name: 'AES-GCM', iv: decode(nonce), additionalData: encoder.encode(protectedHeader), tagLength: 128,
-    }, content, sealed));
+    payload = await openGcm(sealed, content, decode(nonce), encoder.encode(protectedHeader), signal);
   } catch {
     signal?.throwIfAborted();
     throw new Error('Could not authenticate the package. Check the unlock secret and file.');
+  } finally {
+    wrapping?.fill(0);
+    content?.fill(0);
   }
   try {
     signal?.throwIfAborted();

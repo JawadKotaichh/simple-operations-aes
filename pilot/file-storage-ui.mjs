@@ -126,6 +126,7 @@ export function setupFileStorage(getClient, api) {
       signal.throwIfAborted();
       const bytes = await request(client, 'files/' + file.id, { binary: true, signal });
       try {
+        // AESX authenticates the ciphertext before returning any entries.
         entries = await openPackage(new TextDecoder().decode(bytes), secret, signal);
       } catch {
         fail('Could not unlock this file. Check your file password.');

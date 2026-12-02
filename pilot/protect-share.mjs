@@ -1,90 +1,81 @@
 import { inspectPackage, MAX_PACKAGE_BYTES } from '../src/aesx-draft.js';
 import { PACKAGE_CHANNEL } from '../src/workshop-sync.js';
-import { byId, click, fail } from './ui.mjs';
+import { byId, click } from './ui.mjs';
 
 export function setupProtectShare(getClient, storage, showPage, workshopOrigin) {
-  const fromProtect = location.hash === '#protect-link';
-  const mode = 'link';
-  const opener = window.opener;
-  const tab = crypto.randomUUID();
-  const channel = new BroadcastChannel(PACKAGE_CHANNEL);
+  const opener = location.hash === '#protect-link' ? window.opener : null;
+  const form = byId('link-create');
   const panel = byId('protect-share');
   const hint = byId('protect-share-state');
-  const transfer = byId('protect-share-transfer');
+  const retry = byId('protect-share-retry');
   let staged;
-  let used = false;
-  let handoff;
-  let offered;
+  let state = 'waiting';
+  let intent = Boolean(opener);
 
   function clear() {
-    used = true;
+    intent = Boolean(opener);
+    state = 'waiting';
     staged = undefined;
     panel.hidden = true;
-    transfer.hidden = true;
-    storage.stageLink(undefined);
+    retry.hidden = true;
+    form.hidden = false;
+  }
+
+  async function create(client) {
+    const body = staged;
+    if (!client || !body || !['ready', 'failed'].includes(state)) return;
+    state = 'uploading';
+    retry.hidden = true;
+    hint.textContent = 'Creating secure link…';
+    try {
+      await storage.createLink(client, body);
+      if (client !== getClient() || staged !== body) return;
+      state = 'done';
+      staged = undefined;
+      panel.hidden = true;
+    } catch {
+      if (client !== getClient() || staged !== body) return;
+      state = 'failed';
+      hint.textContent = 'Could not create the link.';
+      retry.hidden = false;
+    }
   }
 
   function show() {
-    if ((!staged && (!fromProtect || !opener || used)) || !getClient()) return;
+    const client = getClient();
+    if (!intent || !client || state === 'done') return;
+    form.hidden = true;
     panel.hidden = false;
     showPage('shares');
+    if (state === 'ready') void create(client);
   }
 
-  function stage({ mode, packageText, error }) {
-    if (error || mode !== 'link' ||
-        typeof packageText !== 'string' || packageText.length > MAX_PACKAGE_BYTES) fail('The workshop could not prepare this package.');
+  function stage(packageText) {
+    if (typeof packageText !== 'string' || packageText.length > MAX_PACKAGE_BYTES) throw new Error('Invalid AESX package.');
     inspectPackage(packageText);
-    staged = { mode, packageText };
-    transfer.hidden = false;
-    hint.textContent = 'Package selected in Protect.';
-    storage.stageLink(packageText, clear);
-    show();
+    intent = true;
+    staged = packageText;
+    state = 'ready';
   }
 
-  if (fromProtect && opener) {
+  if (opener) {
     window.addEventListener('message', event => {
-      if (event.source !== opener || ![workshopOrigin, location.origin].includes(event.origin) || event.data?.channel !== PACKAGE_CHANNEL ||
-          event.data.mode !== mode || staged || used) return;
+      const { channel, mode, packageText, error } = event.data ?? {};
+      if (event.source !== opener || ![workshopOrigin, location.origin].includes(event.origin) ||
+          channel !== PACKAGE_CHANNEL || mode !== 'link' || state !== 'waiting') return;
       try {
-        stage(event.data);
-      } catch (error) {
-        hint.textContent = error.message;
+        if (error) throw new Error();
+        stage(packageText);
+        show();
+      } catch {
+        hint.textContent = 'Return to Encrypt & Open and choose Share secure link again.';
       }
     });
     for (const origin of new Set([workshopOrigin, location.origin])) {
-      opener.postMessage({ channel: PACKAGE_CHANNEL, mode, action: 'ready' }, origin);
+      opener.postMessage({ channel: PACKAGE_CHANNEL, mode: 'link', action: 'ready' }, origin);
     }
   }
 
-  channel.addEventListener('message', ({ data }) => {
-    if (data?.action === 'find' && getClient() && !staged) {
-      offered = { peer: data.from, nonce: data.nonce, until: Date.now() + 2500 };
-      channel.postMessage({ action: 'available', from: tab, to: data.from, nonce: data.nonce });
-    } else if (data?.to === tab && data.action === 'available' && handoff?.nonce === data.nonce && staged && !handoff.peer) {
-      handoff.peer = data.from;
-      channel.postMessage({ action: 'stage', from: tab, to: data.from, nonce: data.nonce, item: staged });
-    } else if (data?.to === tab && data.action === 'stage' && getClient() && !staged && offered?.peer === data.from &&
-        offered.nonce === data.nonce && offered.until >= Date.now()) {
-      offered = undefined;
-      try {
-        stage(data.item);
-        channel.postMessage({ action: 'received', from: tab, to: data.from, nonce: data.nonce });
-      } catch { /* Reject unsupported packages. */ }
-    } else if (data?.to === tab && data.action === 'received' && handoff?.nonce === data.nonce && handoff.peer === data.from) {
-      clear();
-      byId('connected-status').textContent = 'Package moved. Return to your signed-in connected tab to review it.';
-    }
-  });
-  click('protect-share-transfer', async () => {
-    const nonce = crypto.randomUUID();
-    handoff = { nonce };
-    channel.postMessage({ action: 'find', from: tab, nonce });
-    await new Promise(resolve => setTimeout(resolve, 2500));
-    if (handoff?.nonce === nonce) {
-      handoff = undefined;
-      if (staged) fail('No available signed-in connected tab accepted this package.');
-    }
-  });
-  click('protect-share-discard', clear);
-  return { show, clear };
+  click('protect-share-retry', () => create(getClient()));
+  return { stage, show, clear };
 }

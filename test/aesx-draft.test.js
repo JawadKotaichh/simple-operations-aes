@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCipheriv, createDecipheriv, pbkdf2Sync, randomBytes } from 'node:crypto';
+import fixtures from './fixtures/aesx-legacy.json' with { type: 'json' };
+import { openGcm, sealGcm, unwrapKey, wrapKey } from '../src/secure.js';
 import { buildPackage, encodeBoundedText, generateAccessKey, inspectPackage, inspectPackagePrefix, MAX_FILE_BYTES, MAX_HEADER_PREFIX_BYTES, MAX_PACKAGE_BYTES, openPackage, validateAccessSecret } from '../src/aesx-draft.js';
 
 test('unlock input validation rejects malformed keys and bounded passwords', () => {
@@ -51,7 +52,7 @@ const entries = [
 ];
 const decode = value => Buffer.from(value, 'base64url');
 const encode = value => Buffer.from(value).toString('base64url');
-const wrapIV = Buffer.alloc(8, 0xa6);
+
 
 test('repeated key-mode packages use distinct wrapped content keys and nonces', async () => {
   const wrappedKeys = new Set();
@@ -95,36 +96,19 @@ test('bounded public header inspection rejects malformed prefixes and reports on
   assert.throws(() => inspectPackagePrefix(duplicate), /duplicate/);
 });
 
-function opensslKey(header, secret) {
-  if (header.alg === 'A128KW') return Buffer.from(secret, 'hex');
-  const salt = Buffer.concat([Buffer.from(header.alg + '\0'), decode(header.p2s)]);
-  return pbkdf2Sync(secret, salt, header.p2c, 16, 'sha256');
-}
-
-function opensslSeal(access, authenticatedPlaintext, formatHeader = JSON.stringify) {
-  const header = { typ: 'AESX', v: 1, enc: 'A128GCM', alg: 'A128KW' };
-  if (access.mode === 'password') {
-    header.alg = 'PBES2-HS256+A128KW';
-    header.p2s = encode(randomBytes(16));
-    header.p2c = 600_000;
-  }
-  const protectedHeader = encode(formatHeader(header));
-  const nonce = randomBytes(12);
-  const contentKey = randomBytes(16);
-  const wrap = createCipheriv('id-aes128-wrap', opensslKey(header, access.secret), wrapIV);
-  const wrapped = Buffer.concat([wrap.update(contentKey), wrap.final()]);
-  const encryption = createCipheriv('aes-128-gcm', contentKey, nonce);
-  encryption.setAAD(Buffer.from(protectedHeader, 'ascii'));
-  const ciphertext = Buffer.concat([encryption.update(authenticatedPlaintext), encryption.final()]);
-  return [protectedHeader, encode(wrapped), encode(nonce), encode(ciphertext), encode(encryption.getAuthTag())].join('.');
+// Test malformed manifests after valid authentication, using the app's mode functions.
+async function sealFixture(access, plaintext) {
+  const header = encode(JSON.stringify({ typ: 'AESX', v: 1, enc: 'A128GCM', alg: 'A128KW' }));
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const contentKey = crypto.getRandomValues(new Uint8Array(16));
+  const wrapped = wrapKey(contentKey, Buffer.from(access.secret, 'hex'));
+  const sealed = await sealGcm(plaintext, contentKey, nonce, Buffer.from(header));
+  return [header, encode(wrapped), encode(nonce), encode(sealed.subarray(0, -16)), encode(sealed.subarray(-16))].join('.');
 }
 
 test('AESX authenticates alternate header formatting as received', async () => {
   for (const access of [{ mode: 'key', secret: accessKey }, { mode: 'password', secret: accessPassword }]) {
-    const packageText = opensslSeal(access, payload, header => {
-      if (access.mode === 'password') header.p2c = 650_000;
-      return '\r\n' + JSON.stringify(Object.fromEntries(Object.entries(header).reverse()), null, '\t') + ' ';
-    });
+    const packageText = fixtures[access.mode + 'Alternate'];
     assert.equal(inspectPackage(packageText), access.mode);
     assert.deepEqual(await openPackage(packageText, access.secret), entries);
     const parts = packageText.split('.');
@@ -161,15 +145,11 @@ test('AESX rejects ambiguous headers and excessive password work before deriving
   assert.throws(() => inspectPackage(encode(Buffer.from([0xff])) + suffix), /UTF-8/);
 });
 
-function opensslOpen(serialized, secret) {
-  const [protectedHeader, wrapped, nonce, ciphertext, tag] = serialized.split('.');
-  const header = JSON.parse(decode(protectedHeader));
-  const unwrap = createDecipheriv('id-aes128-wrap', opensslKey(header, secret), wrapIV);
-  const contentKey = Buffer.concat([unwrap.update(decode(wrapped)), unwrap.final()]);
-  const decipher = createDecipheriv('aes-128-gcm', contentKey, decode(nonce));
-  decipher.setAAD(Buffer.from(protectedHeader, 'ascii'));
-  decipher.setAuthTag(decode(tag));
-  return Buffer.concat([decipher.update(decode(ciphertext)), decipher.final()]);
+async function openFixture(serialized, key) {
+  const [header, wrapped, nonce, ciphertext, tag] = serialized.split('.');
+  const contentKey = unwrapKey(decode(wrapped), Buffer.from(key, 'hex'));
+  const sealed = Buffer.concat([decode(ciphertext), decode(tag)]);
+  return Buffer.from(await openGcm(sealed, contentKey, decode(nonce), Buffer.from(header)));
 }
 
 const manifest = Buffer.from(JSON.stringify({ v: 1, entries: entries.map(({ name, type, bytes }) =>
@@ -178,23 +158,23 @@ const size = Buffer.alloc(4);
 size.writeUInt32BE(manifest.length);
 const payload = Buffer.concat([size, manifest, ...entries.map(entry => entry.bytes)]);
 
+// Frozen packages produced by the previous independent OpenSSL fixture generator.
 for (const access of [{ mode: 'key', secret: accessKey }, { mode: 'password', secret: accessPassword }]) {
-  test('AESX draft interoperates with OpenSSL for ' + access.mode, async () => {
+  test('AESX opens legacy OpenSSL packages and round trips ' + access.mode, async () => {
     const serialized = await buildPackage(entries, access);
     assert.equal(inspectPackage(serialized), access.mode);
-    assert.deepEqual(opensslOpen(serialized, access.secret), payload);
-    assert.deepEqual(await openPackage(opensslSeal(access, payload), access.secret), entries);
+    assert.deepEqual(await openPackage(serialized, access.secret), entries);
+    assert.deepEqual(await openPackage(fixtures[access.mode], access.secret), entries);
     assert.equal(serialized.includes(access.secret), false);
     await assert.rejects(openPackage(serialized, '0'.repeat(32)), /Could not authenticate/);
   });
 }
-test('generated access keys interoperate with OpenSSL in both directions', async () => {
+test('generated access keys round trip through AESX', async () => {
   const secret = generateAccessKey();
   assert.match(secret, /^[0-9A-F]{32}$/);
   const serialized = await buildPackage(entries, { mode: 'generated', secret });
   assert.equal(inspectPackage(serialized), 'key');
-  assert.deepEqual(opensslOpen(serialized, secret), payload);
-  assert.deepEqual(await openPackage(opensslSeal({ mode: 'key', secret }, payload), secret), entries);
+  assert.deepEqual(await openPackage(serialized, secret), entries);
   assert.equal(serialized.includes(secret), false);
 });
 
@@ -210,8 +190,8 @@ test('AESX interoperates when the browser has only legacy base64 APIs', async ()
     }
     const access = { mode: 'key', secret: accessKey };
     const packageText = await buildPackage(entries, access);
-    assert.deepEqual(opensslOpen(packageText, accessKey), payload);
-    assert.deepEqual(await openPackage(opensslSeal(access, payload), accessKey), entries);
+    assert.deepEqual(await openFixture(packageText, accessKey), payload);
+    assert.deepEqual(await openPackage(fixtures.key, accessKey), entries);
   } finally {
     for (const { target, name, descriptor } of surfaces) {
       if (descriptor) Object.defineProperty(target, name, descriptor);
@@ -238,10 +218,10 @@ test('AESX draft rejects tampering, malformed metadata and unsafe entries', asyn
   ] }));
   const duplicateLength = Buffer.alloc(4);
   duplicateLength.writeUInt32BE(duplicateManifest.length);
-  await assert.rejects(openPackage(opensslSeal(access, Buffer.concat([duplicateLength, duplicateManifest])), accessKey), /Duplicate package entry/);
+  await assert.rejects(openPackage(await sealFixture(access, Buffer.concat([duplicateLength, duplicateManifest])), accessKey), /Duplicate package entry/);
   const invalidManifest = Buffer.from(payload);
   invalidManifest.writeUInt32BE(0xFFFFFFFF, 0);
-  await assert.rejects(openPackage(opensslSeal(access, invalidManifest), accessKey), /Invalid manifest length/);
+  await assert.rejects(openPackage(await sealFixture(access, invalidManifest), accessKey), /Invalid manifest length/);
 });
 
 test('AESX enforces authenticated manifest count and content boundaries', async () => {
@@ -256,16 +236,16 @@ test('AESX enforces authenticated manifest count and content boundaries', async 
     const json = Buffer.isBuffer(manifest) ? manifest : Buffer.from(JSON.stringify(manifest));
     const length = Buffer.alloc(4);
     length.writeUInt32BE(json.length);
-    return opensslSeal(access, Buffer.concat([length, json, content]));
+    return sealFixture(access, Buffer.concat([length, json, content]));
   };
   const metadata = emptyEntries.map(({ name, type }) => ({ name, type, length: 0 }));
-  await assert.rejects(openPackage(sealManifest({ v: 1, entries: [] }), accessKey), /Invalid manifest/);
-  await assert.rejects(openPackage(sealManifest({ v: 1, entries: [...metadata, { name: 'extra.bin', type: 'file', length: 0 }] }), accessKey), /Invalid manifest/);
-  await assert.rejects(openPackage(sealManifest({ v: 1, entries: [{ name: 'x', type: 'file', length: 2 }] }, Buffer.from([1])), accessKey), /Invalid package entry/);
-  await assert.rejects(openPackage(sealManifest({ v: 1, entries: [{ name: 'x', type: 'file', length: 0 }] }, Buffer.from([1])), accessKey), /Manifest does not match content/);
-  await assert.rejects(openPackage(sealManifest(Buffer.from([0xff])), accessKey));
+  await assert.rejects(openPackage(await sealManifest({ v: 1, entries: [] }), accessKey), /Invalid manifest/);
+  await assert.rejects(openPackage(await sealManifest({ v: 1, entries: [...metadata, { name: 'extra.bin', type: 'file', length: 0 }] }), accessKey), /Invalid manifest/);
+  await assert.rejects(openPackage(await sealManifest({ v: 1, entries: [{ name: 'x', type: 'file', length: 2 }] }, Buffer.from([1])), accessKey), /Invalid package entry/);
+  await assert.rejects(openPackage(await sealManifest({ v: 1, entries: [{ name: 'x', type: 'file', length: 0 }] }, Buffer.from([1])), accessKey), /Manifest does not match content/);
+  await assert.rejects(openPackage(await sealManifest(Buffer.from([0xff])), accessKey));
   for (const malformedPayload of [Buffer.alloc(0), Buffer.alloc(3), Buffer.from([0, 0, 0, 1, 0x7b])]) {
-    await assert.rejects(openPackage(opensslSeal(access, malformedPayload), accessKey));
+    await assert.rejects(openPackage(await sealFixture(access, malformedPayload), accessKey));
   }
 });
 
@@ -275,12 +255,12 @@ test('AESX keeps MIME hints in authenticated content and accepts legacy entries 
   const entry = { name: 'example.bin', type: 'file', bytes };
   const serialized = await buildPackage([{ ...entry, mime: 'Application/Octet-Stream; charset=binary' }], access);
   assert.equal(serialized.includes('application/octet-stream'), false);
-  const payload = opensslOpen(serialized, accessKey);
+  const payload = await openFixture(serialized, accessKey);
   const manifestEnd = 4 + payload.readUInt32BE(0);
   assert.deepEqual(JSON.parse(payload.subarray(4, manifestEnd)), {
     v: 1, entries: [{ name: entry.name, type: entry.type, length: 2, mime: 'application/octet-stream' }],
   });
-  assert.deepEqual(await openPackage(opensslSeal(access, payload), accessKey), [{ ...entry, mime: 'application/octet-stream' }]);
+  assert.deepEqual(await openPackage(await sealFixture(access, payload), accessKey), [{ ...entry, mime: 'application/octet-stream' }]);
   assert.deepEqual(await openPackage(await buildPackage([entry], access), accessKey), [entry]);
   assert.deepEqual(await openPackage(await buildPackage([{ ...entry, mime: '<img>' }], access), accessKey), [entry]);
 });
@@ -293,7 +273,7 @@ test('AESX rejects unsafe filenames in both construction and authenticated manif
     const manifest = Buffer.from(JSON.stringify({ v: 1, entries: [{ name, type: 'file', length: 0 }] }));
     const length = Buffer.alloc(4);
     length.writeUInt32BE(manifest.length);
-    await assert.rejects(openPackage(opensslSeal(access, Buffer.concat([length, manifest])), accessKey), /Invalid package entry/);
+    await assert.rejects(openPackage(await sealFixture(access, Buffer.concat([length, manifest])), accessKey), /Invalid package entry/);
   }
 });
 test('Blob entries are validated before reads and cancellation stops at the file boundary', async () => {

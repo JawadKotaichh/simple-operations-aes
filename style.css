@@ -315,7 +315,7 @@ fieldset { border:0; padding:0; margin:0; min-width:0; }legend { font-size:14px;
 .file-card form { padding:0; }
 .file-card label,.storage-workspace label { display:block; margin:20px 0; }
 .file-card select,.storage-workspace select { display:block; width:100%; margin-top:8px; }
-.content-switch { margin-bottom:18px; }
+.protect-credential { display:flex; align-items:center; gap:10px; margin:14px 0; }
 .file-drop { position:relative; display:flex!important; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:140px; margin:0!important; padding:20px 18px; border:1px dashed var(--line); border-radius:10px; background:var(--bg); text-align:center; cursor:pointer; }
 .file-drop:hover { border-color:var(--muted); }
 .file-drop:focus-within { outline:2px solid var(--lime); outline-offset:4px; }
@@ -497,12 +497,12 @@ footer { display:flex; justify-content:space-between; align-items:center; paddin
 #file-download .actions { justify-content:flex-end; }
 @media(max-width:1000px) {
   #workspace { grid-template-columns:minmax(0,1fr); gap:20px; }
-  .connected-nav { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .connected-nav { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .connected-nav button { justify-content:center; text-align:center; }
 }
 @media(max-width:680px) {
   .connected-columns { grid-template-columns:minmax(0,1fr); gap:12px; }
-  .connected-nav { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .connected-nav { grid-template-columns:minmax(0,1fr); }
   .connected-nav button { justify-content:flex-start; }
   .connected-card { padding:16px; }
   .connected-entry { padding:26px 18px; }

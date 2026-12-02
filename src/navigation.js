@@ -5,12 +5,10 @@ const pages = new Map([
   ['/playground', { name: 'Playground', section: 'playground' }],
   ['/baesball', { name: 'BAESBALL', section: 'baesball' }],
   ['/protect', { name: 'Encrypt & Open', section: 'protect' }],
-  ['/saved', { name: 'Saved files', section: 'saved' }],
-  ['/keys', { name: 'Keys', section: 'keys' }],
   ['/help', { name: 'Help', section: 'about' }],
   ['/connected', { name: 'Connected', section: 'connected' }],
 ]);
-const aliases = new Map([['/index.html', '/'], ['/showcase', '/lab'], ['/explore', '/lab']]);
+const aliases = new Map([['/index.html', '/'], ['/showcase', '/lab'], ['/explore', '/lab'], ['/keys', '/protect'], ['/saved', '/protect']]);
 export const appPagePaths = [...pages.keys(), ...aliases.keys()];
 export const appBasePath = new URL('../', import.meta.url).pathname;
 
@@ -54,11 +52,10 @@ function showPage({ focus = false, focusTarget } = {}) {
   }
   document.title = path === '/' ? 'HEXFIELD' : page.name + ' · HEXFIELD';
   document.querySelector('.skip-link').href = hostedPath(path) + '#' + page.section;
-  const mainPath = path === '/saved' || path === '/keys' ? '/protect' : path;
   for (const nav of document.querySelectorAll('header nav, .mobile-nav')) {
     const links = Array.from(nav.querySelectorAll('a'));
     const selected = links.find(link => link.hash && link.hash === location.hash && pagePath(link.pathname) === path)
-      ?? links.find(link => !link.hash && pagePath(link.pathname) === mainPath);
+      ?? links.find(link => !link.hash && pagePath(link.pathname) === path);
     for (const link of links) {
       if (link === selected) link.setAttribute('aria-current', 'location');
       else link.removeAttribute('aria-current');

@@ -15,4 +15,6 @@ EECE 455/632 Project 6 is **Simple-Operations AES**. The course brief calls for 
 
 HEXFIELD follows the byte-oriented implementation in the course lecture. ShiftRows uses byte indexing, AddRoundKey uses XOR, and the data flow keeps the individual operation states available for inspection. The lecture also describes a 32-bit optimization using four combined tables, T0–T3. The Project 6 brief specifies lookup tables without specifying a table layout.
 
-Independent verification includes known-answer ciphertexts, randomized and seeded AES-128 comparisons against Node/OpenSSL, and a separate arithmetic implementation for intermediate states. [Tests and current results](../../TEST_RESULTS.md)
+The AESX file workflow also calls the lookup-table AES engine. AES-GCM and AES Key Wrap reuse the same block rounds without collecting the Lab's trace.
+
+Independent verification includes published AES, GCM and Key Wrap known answers, seeded and random inputs checked against an arithmetic reference, and legacy AESX packages generated with OpenSSL. [Tests and current results](../../TEST_RESULTS.md)

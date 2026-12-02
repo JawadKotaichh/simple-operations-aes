@@ -24,11 +24,9 @@ Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Use **Connected** in the na
 | `/academy` | Work through nine lessons with computed examples, practice exercises, and a mastery challenge. |
 | `/playground` | Run a trace, compare two executions, and measure the effect of flipping a bit. |
 | `/baesball` | Time Eve’s swings to intercept encrypted pitches, try one of three AES keys per hit, and solve the conversation from the recovered clues. |
-| `/protect` | Encrypt text or files with a password, or open an AESX file. Key and batch options are under Advanced. |
-| `/saved` | Search, open, download, rename, import, and remove encrypted files saved in this browser. |
-| `/keys` | Generate or import a key, save it with password protection, or unlock an existing saved key. |
-| `/help` | Find guidance on input formats, AESX, local data, sync and offline use. |
-| `/connected` | Sign in with GitHub to use File Storage, Cloud Vault, Secure Links and Workshop sync. |
+| `/protect` | Encrypt a file with a password or generated key, then download its AESX package or create a secure link. Open existing AESX packages with their password or key. |
+| `/help` | Find guidance on input formats, AESX, local data and offline use. |
+| `/connected` | Sign in with GitHub to upload and unlock your encrypted files, create secure links, or sign out. |
 
 For a quick lab check, enter the message `00112233445566778899AABBCCDDEEFF` and key `000102030405060708090A0B0C0D0E0F` in hex. Select **Run AES**. The expected ciphertext is `69C4E0D86A7B0430D8CDB78070B4C55A`. Follow the full instructor walkthrough in the [Project 6 evaluator guide](docs/academic/evaluator-guide.md).
 
@@ -59,6 +57,8 @@ Run `npm run build` to generate `dist/` for a static host. Set `HEXFIELD_BASE_PA
 
 The Lab and Playground reveal intermediate AES values. Use public examples in those tools and sample data in Encrypt & Open. The AESX format and size limits are provisional. [AESX format proposal](docs/decisions/aesx-v1-proposal.md).
 
+All application-level AES operations use the Simple-Operations AES-128 lookup-table engine in `src/aes.js`. The Lab and BAESBALL request traces, while AESX uses the same rounds without recording a trace. AESX implements GCM and Key Wrap around that engine. Web Crypto supplies PBKDF2-SHA-256, SHA-256 and random bytes.
+
 ## Project records
 
 - [Project 6 requirements](docs/academic/project-6-requirements.md) and [evaluator guide](docs/academic/evaluator-guide.md)
@@ -68,4 +68,4 @@ The Lab and Playground reveal intermediate AES values. Use public examples in th
 
 ## Connected
 
-The first start creates `pilot/.local/hexfield.sqlite` for accounts, sessions and encrypted storage. Connected opens on File Storage. It also includes Cloud Vault revisions, Secure Links and opt-in Workshop sync. [Connected setup](pilot/README.md) · [Deployment guide](docs/PRODUCTION_DEPLOYMENT.md)
+The first start creates `pilot/.local/hexfield.sqlite` for accounts, sessions and encrypted storage. File passwords stay in the browser. Before offering a download, the browser verifies the AESX package with the supplied password. [Connected setup](pilot/README.md) · [Deployment guide](docs/PRODUCTION_DEPLOYMENT.md)

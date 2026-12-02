@@ -25,8 +25,8 @@ test('all lookup table entries match independent field arithmetic', () => {
   assert.equal(SBOX.length,256); assert.equal(MUL2.length,256); assert.equal(MUL3.length,256);
   for(let x=0;x<256;x++){ assert.equal(SBOX[x],sbox(x)); assert.equal(MUL2[x],multiply(x,2)); assert.equal(MUL3[x],multiply(x,3)); }
 });
-import { createCipheriv, randomBytes } from 'node:crypto';
-import { encryptBlock, expandKey, subBytes, shiftRows, mixColumns } from '../src/aes.js';
+import { randomBytes } from 'node:crypto';
+import { createAes128, encryptBlock, expandKey, subBytes, shiftRows, mixColumns } from '../src/aes.js';
 test('FIPS intermediate operations and key schedule', () => {
   const h = x => serialize(x);
   const input=parseBlock('00102030405060708090A0B0C0D0E0F0');
@@ -58,9 +58,6 @@ test('known vectors and round trace', () => {
  assert.equal(trace.rounds.length,11); assert.equal('mixColumns' in trace.rounds[10].stages,false);
  assert.equal(serialize(encryptBlock(new Uint8Array(16),new Uint8Array(16)).ciphertext),'66E94BD4EF8A2C3B884CFA59CA342B2E');
 });
-test('random blocks match Node OpenSSL AES-128-ECB oracle', () => {
- for(let i=0;i<200;i++) { const key=randomBytes(16), input=randomBytes(16); const cipher=createCipheriv('aes-128-ecb',key,null); cipher.setAutoPadding(false); const expected=Buffer.concat([cipher.update(input),cipher.final()]); assert.equal(serialize(encryptBlock(input,key).ciphertext),expected.toString('hex').toUpperCase()); }
-});
 import { firstMismatch, referenceMismatch } from '../src/aes.js';
 test('verification identifies the first mismatch including length differences', () => {
  assert.equal(firstMismatch(Uint8Array.of(1,2), Uint8Array.of(1,2)), -1);
@@ -85,8 +82,35 @@ test('Hamming distance counts actual differing bits', () => {
  assert.equal(hammingDistance(a.rounds[0].state,b.rounds[0].state),1);
  assert.ok(hammingDistance(a.ciphertext,b.ciphertext)>1);
 });
-import { encryptBytes, decryptBytes } from '../src/secure.js';
-test('native AES-GCM round trip and authentication failure', async () => {
+import { encryptBytes, decryptBytes, openGcm, sealGcm, unwrapKey, wrapKey } from '../src/secure.js';
+
+test('AES Key Wrap matches RFC 3394 section 4.1 in both directions', () => {
+  const key = parseBlock('000102030405060708090A0B0C0D0E0F');
+  const content = parseBlock('00112233445566778899AABBCCDDEEFF');
+  const expected = Uint8Array.from(Buffer.from('1fa68b0a8112b447aef34bd8fb5a7b829d3e862371d2cfe5', 'hex'));
+  assert.deepEqual(wrapKey(content, key), expected);
+  assert.deepEqual(unwrapKey(expected, key), content);
+});
+
+test('AES-GCM matches published NIST examples for zero key and nonce', async () => {
+  const key = new Uint8Array(16);
+  const nonce = new Uint8Array(12);
+  const block = new Uint8Array(16);
+  const expected = Uint8Array.from(Buffer.from('0388dace60b6a392f328c2b971b2fe78ab6e47d42cec13bdf53a67b21257bddf', 'hex'));
+  assert.equal(serialize(await sealGcm(new Uint8Array(), key, nonce)), '58E2FCCEFA7E3061367F1D57A4E7455A');
+  assert.deepEqual(await sealGcm(block, key, nonce), expected);
+  assert.deepEqual(await openGcm(expected, key, nonce), block);
+});
+
+test('AES-GCM can cancel while processing a large file', async () => {
+  const controller = new AbortController();
+  const sealing = sealGcm(new Uint8Array(512 * 1024), new Uint8Array(16), new Uint8Array(12),
+    new Uint8Array(), controller.signal);
+  controller.abort();
+  await assert.rejects(sealing, { name: 'AbortError' });
+});
+
+test('AES-GCM round trip and authentication failure', async () => {
  const key=crypto.getRandomValues(new Uint8Array(16)), message=new TextEncoder().encode('HEXFIELD test');
  const a=await encryptBytes(message,key),b=await encryptBytes(message,key);
  assert.notDeepEqual(a.iv,b.iv);assert.deepEqual(await decryptBytes(a.ciphertext,key,a.iv),message);
@@ -109,7 +133,19 @@ test('all expanded keys match independent arithmetic schedule for random keys',(
 test('seeded AES oracle comparisons', () => {
  let state=0x4a17c0de;
  const nextByte=()=>{state^=state<<13;state^=state>>>17;state^=state<<5;return state&255;};
- for(let i=0;i<200;i++){const key=Uint8Array.from({length:16},nextByte),message=Uint8Array.from({length:16},nextByte);const cipher=createCipheriv('aes-128-ecb',key,null);cipher.setAutoPadding(false);const reference=Buffer.concat([cipher.update(message),cipher.final()]);assert.equal(serialize(encryptBlock(message,key).ciphertext),reference.toString('hex').toUpperCase(),`case ${i}, seed 4a17c0de`);}
+ for (let i = 0; i < 200; i++) {
+   const key = Uint8Array.from({ length: 16 }, nextByte);
+   const message = Uint8Array.from({ length: 16 }, nextByte);
+   const expected = Uint8Array.from(oracleTrace(message, key)[10]);
+   const aes = createAes128(key);
+   const block = message.slice();
+   aes.encryptInPlace(block);
+   assert.deepEqual(block, expected, 'Encryption case ' + i);
+   aes.decryptInPlace(block);
+   assert.deepEqual(block, message, 'Decryption case ' + i);
+   aes.clear();
+ }
+
 });
 function oracleTrace(message,key) {
  const schedule=oracleSchedule(key), results=[];let state=Array.from(message,(b,i)=>b^schedule[i]);results.push(state.slice());

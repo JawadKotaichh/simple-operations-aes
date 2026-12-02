@@ -69,7 +69,7 @@ try {
     document.querySelector('#signin').hidden = true;
     document.querySelector('#workspace').hidden = false;
   });
-  for (const panel of ['cloud-vault', 'files', 'shares', 'account']) {
+  for (const panel of ['files', 'shares', 'account']) {
     await page.evaluate(id => {
       for (const control of document.querySelectorAll('#workspace nav [data-panel]')) {
         control.setAttribute('aria-pressed', String(control.dataset.panel === id));
@@ -84,7 +84,7 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${panel} at ${width}px`);
     }
   }
-  await page.route(url => url.origin === 'https://github.com' && url.pathname === '/login/oauth/authorize', route => {
+  await context.route(url => url.origin === 'https://github.com' && url.pathname === '/login/oauth/authorize', route => {
     const authorize = new URL(route.request().url());
     const callback = new URL(authorize.searchParams.get('redirect_uri'));
     callback.search = new URLSearchParams({ code: 'fixture-code', state: authorize.searchParams.get('state') });
@@ -102,18 +102,16 @@ try {
   assert.equal(await page.evaluate(() => document.cookie.includes('hexfield=')), false);
   const workshop = await context.newPage();
   await workshop.goto(origin + '/protect');
-  await workshop.locator('[data-content=text]').click();
-  await workshop.locator('#protect-text').fill('synthetic share connection');
+  await workshop.locator('#protect-files').setInputFiles({ name: 'share.txt', mimeType: 'text/plain', buffer: Buffer.from('synthetic share connection') });
   await workshop.locator('#protect-secret').fill('synthetic share passphrase');
   await workshop.locator('#protect-form button[type=submit]').click();
   await workshop.locator('#protect-result').waitFor();
-  const opening = workshop.waitForEvent('popup');
-  await workshop.locator('#package-link').click();
-  const connected = await opening;
-  await connected.locator('#protect-share-state').filter({ hasText: 'Package selected in Protect.' }).waitFor();
-  assert.equal(new URL(connected.url()).origin, origin);
-  assert.equal(await connected.locator('#workshop-unlock').isVisible(), false);
-  await connected.getByRole('button', { name: 'Create retrieval link' }).click();
+  const connected = workshop;
+  const sharing = connected.waitForRequest(request => request.url().endsWith('/api/links') && request.method() === 'POST');
+  await connected.locator('#package-link').click();
+  const sent = (await sharing).postData();
+  assert.equal(inspectPackage(sent), 'password');
+  assert.equal(sent.includes('synthetic share passphrase') || sent.includes('synthetic share connection'), false);
   await connected.locator('#share-url').waitFor();
   const share = new URL(await connected.locator('#share-url').inputValue());
   assert.equal(share.pathname, '/connected');
@@ -122,7 +120,6 @@ try {
   await connected.getByText('Link copied.', { exact: true }).waitFor();
   assert.equal(await connected.evaluate(() => navigator.clipboard.readText()), share.href);
   await connected.close();
-  await workshop.close();
   const recipient = await context.newPage();
   await recipient.goto(share.href);
   await recipient.getByRole('button', { name: 'Download ciphertext' }).waitFor();
@@ -133,24 +130,9 @@ try {
   await recipient.close();
 
   const accountTab = page.getByRole('button', { name: 'Account', exact: true });
-  await page.getByRole('button', { name: 'Cloud Vault', exact: true }).click();
-  assert.equal(await page.locator('#vault-password-field').isVisible(), false);
-  await page.locator('#vault-upload select[name=kind]').selectOption('experiment');
-  assert.equal(await page.locator('#vault-password-field').isVisible(), true);
-  await page.getByRole('button', { name: 'Open preferences' }).click();
-  assert.equal(await accountTab.getAttribute('aria-pressed'), 'true');
-  assert.equal(await page.locator('[data-sync=experiment]').evaluate(el => el === document.activeElement), true);
-  await page.locator('[data-sync=preferences]').check();
-  await page.evaluate(() => localStorage.setItem('hexfield-appearance', 'light'));
-  await page.getByRole('button', { name: 'Cloud Vault', exact: true }).click();
-  assert.equal(await page.locator('#vault-upload select[name=kind]').inputValue(), 'experiment');
-  await page.locator('#workshop-sync-panel > summary').click();
-  await page.getByLabel('Workshop sync passphrase').fill('synthetic sync passphrase');
-  const syncing = page.waitForResponse(response => response.url().endsWith('/api/workshop/preferences') &&
-    response.request().method() === 'PUT');
-  await page.getByRole('button', { name: 'Unlock Workshop sync' }).click();
-  assert.equal((await syncing).status(), 200);
-  await page.getByRole('button', { name: 'Pause and lock Workshop sync' }).click();
+  assert.equal(await page.getByRole('button', { name: 'Cloud Vault', exact: true }).count(), 0);
+  await accountTab.click();
+  assert.deepEqual(await page.locator('#account button').allTextContents(), ['Sign out']);
 
   const fileTab = page.getByRole('button', { name: 'File Storage', exact: true });
   await fileTab.click();
@@ -166,7 +148,7 @@ try {
   await page.locator('#file-upload [name=file]').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: original });
   await page.locator('#file-upload [name=password]').fill(password);
   const uploading = page.waitForRequest(request => request.url().endsWith('/api/files') && request.method() === 'POST');
-  await page.getByRole('button', { name: 'Encrypt & store' }).click();
+  await page.getByRole('button', { name: 'Upload' }).click();
   const upload = await uploading;
   const body = upload.postData();
   assert.equal(inspectPackage(body), 'password');
@@ -202,8 +184,32 @@ try {
   await signIn.waitFor();
   assert.equal(await (await page.request.get(origin + '/api/session')).json(), null);
 
+  await page.goto(origin + '/protect');
+  await page.locator('#protect-files').setInputFiles({ name: 'guest.txt', mimeType: 'text/plain', buffer: Buffer.from('guest share') });
+  await page.locator('#protect-access').selectOption('generated');
+  await page.locator('#protect-form button[type=submit]').click();
+  await page.locator('#protect-result').waitFor();
+  await page.locator('#package-link').click();
+  const guestSignIn = page.getByRole('link', { name: 'Continue with GitHub' });
+  await guestSignIn.waitFor();
+  await context.route(url => url.origin === origin && url.pathname === '/auth/github' && url.searchParams.get('from') === 'protect-link', async route => {
+    const begin = await route.fetch({ maxRedirects: 0 });
+    const authorize = new URL(begin.headers().location);
+    const callback = new URL(authorize.searchParams.get('redirect_uri'));
+    callback.search = new URLSearchParams({ code: 'fixture-code', state: authorize.searchParams.get('state') });
+    await route.fulfill({ response: begin, headers: { ...begin.headers(), location: callback.href } });
+  });
+  const signingIn = page.waitForEvent('popup');
+  await guestSignIn.click();
+  const loginTab = await signingIn;
+  await loginTab.waitForURL(origin + '/connected#protect-link');
+  await page.locator('#share-url').waitFor();
+  assert.equal(await page.locator('#link-create').isVisible(), false);
+  assert.match(await page.locator('#share-url').inputValue(), /#share=[\w-]{43}$/);
+  await loginTab.close();
+
   assert.deepEqual(errors, []);
-  console.log('Passed same-origin navigation, GitHub sign-in, responsive panels, cross-window sharing, and encrypted File Storage.');
+  console.log('Passed same-origin navigation, GitHub sign-in, responsive panels, automatic sharing before and after sign-in, and encrypted File Storage.');
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

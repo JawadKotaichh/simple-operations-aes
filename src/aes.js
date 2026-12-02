@@ -32,31 +32,76 @@ function requireBlock(value, name) {
   if (!(value instanceof Uint8Array) || value.length !== 16) throw new Error(`${name} must be 16 bytes.`);
 }
 /** @param {Uint8Array} state @param {Uint8Array} key */
-export function addRoundKey(state, key) {
-  requireBlock(state, 'State'); requireBlock(key, 'Round key');
-  return Uint8Array.from(state, (b, i) => b ^ key[i]);
+function xorKey(state, key) {
+  for (let i = 0; i < 16; i++) state[i] ^= key[i];
 }
+
+/** @param {Uint8Array} state @param {Uint8Array} key */
+export function addRoundKey(state, key) {
+  requireBlock(state, 'State');
+  requireBlock(key, 'Round key');
+  const output = Uint8Array.from(state);
+  xorKey(output, key);
+  return output;
+}
+
+const substitutionTable = Uint8Array.from(SBOX);
+const multiplyByTwo = Uint8Array.from(MUL2);
+const multiplyByThree = Uint8Array.from(MUL3);
+
+/** @param {Uint8Array} state @param {Uint8Array} box */
+function substitute(state, box) {
+  for (let i = 0; i < 16; i++) state[i] = box[state[i]];
+}
+
 /** @param {Uint8Array} state */
-export function subBytes(state) { requireBlock(state, 'State'); return Uint8Array.from(state, b => SBOX[b]); }
+export function subBytes(state) {
+  requireBlock(state, 'State');
+  const output = Uint8Array.from(state);
+  substitute(output, substitutionTable);
+  return output;
+}
+
+/** @param {Uint8Array} state @param {Uint8Array} scratch @param {number} direction */
+function rotateRows(state, scratch, direction) {
+  scratch.set(state);
+  for (let column = 0; column < 4; column++) {
+    for (let row = 1; row < 4; row++) {
+      state[4 * column + row] = scratch[4 * ((column + direction * row) & 3) + row];
+    }
+  }
+}
+
 /** @param {Uint8Array} state */
 export function shiftRows(state) {
   requireBlock(state, 'State');
-  return Uint8Array.from({length:16}, (_, i) => state[4 * ((Math.floor(i / 4) + i % 4) % 4) + i % 4]);
+  const output = Uint8Array.from(state);
+  rotateRows(output, new Uint8Array(16), 1);
+  return output;
 }
+
+/** @param {Uint8Array} state */
+function mixInPlace(state) {
+  for (let i = 0; i < 16; i += 4) {
+    const a = state[i], b = state[i + 1], c = state[i + 2], d = state[i + 3];
+    state[i] = multiplyByTwo[a] ^ multiplyByThree[b] ^ c ^ d;
+    state[i + 1] = a ^ multiplyByTwo[b] ^ multiplyByThree[c] ^ d;
+    state[i + 2] = a ^ b ^ multiplyByTwo[c] ^ multiplyByThree[d];
+    state[i + 3] = multiplyByThree[a] ^ b ^ c ^ multiplyByTwo[d];
+  }
+}
+
 /** @param {Uint8Array} state */
 export function mixColumns(state) {
   requireBlock(state, 'State');
-  const out = new Uint8Array(16);
-  for (let c=0;c<4;c++) {
-    const i=4*c, [a,b,d,e]=state.slice(i,i+4);
-    out.set([MUL2[a]^MUL3[b]^d^e, a^MUL2[b]^MUL3[d]^e, a^b^MUL2[d]^MUL3[e], MUL3[a]^b^d^MUL2[e]],i);
-  }
-  return out;
+  const output = Uint8Array.from(state);
+  mixInPlace(output);
+  return output;
 }
 /** @param {Uint8Array} key */
 export function expandKey(key) {
   if (!(key instanceof Uint8Array) || key.length !== 16) throw new Error('Expected 16-byte key.');
-  const words = Array.from({length:4}, (_, i) => key.slice(i*4,i*4+4));
+  const words = Array.from({length:4}, (_, i) => Uint8Array.from(key.subarray(i*4,i*4+4)));
   const rcon = [0,1,2,4,8,16,32,64,128,27,54];
   for(let i=4;i<44;i++) {
     let temp = words[i-1].slice();
@@ -65,64 +110,114 @@ export function expandKey(key) {
   }
   return {words, keys:Array.from({length:11}, (_,r) => Uint8Array.from(words.slice(r*4,r*4+4).flatMap(w=>Array.from(w))))};
 }
-/** @param {Uint8Array} message @param {Uint8Array} key */
-export function encryptBlock(message, key) {
-  if (!(message instanceof Uint8Array) || message.length !== 16) throw new Error('Expected 16-byte message.');
-  const schedule=expandKey(key), rounds=[];
-  let state=addRoundKey(message,schedule.keys[0]);
-  rounds.push({round:0, state:state.slice(), stages:{addRoundKey:state.slice()}});
-  for(let round=1;round<=10;round++) {
-    /** @type {Record<string, Uint8Array>} */
-    const stages={};
-    state=subBytes(state); stages.subBytes=state.slice();
-    state=shiftRows(state); stages.shiftRows=state.slice();
-    if(round<10) { state=mixColumns(state); stages.mixColumns=state.slice(); }
-    state=addRoundKey(state,schedule.keys[round]); stages.addRoundKey=state.slice();
-    rounds.push({round,state:state.slice(),stages});
-  }
-  return {...schedule, rounds, ciphertext:state.slice()};
-}
-
 export const INVERSE_SBOX = Object.freeze(SBOX.map((_, value) => SBOX.indexOf(value)));
+const inverseSubstitutionTable = Uint8Array.from(INVERSE_SBOX);
 
 /** @param {Uint8Array} state */
-function inverseMixColumns(state) {
-  const adjusted = state.slice();
+function inverseMixInPlace(state) {
   for (let column = 0; column < 16; column += 4) {
-    const even = MUL2[MUL2[state[column] ^ state[column + 2]]];
-    const odd = MUL2[MUL2[state[column + 1] ^ state[column + 3]]];
-    adjusted[column] ^= even;
-    adjusted[column + 1] ^= odd;
-    adjusted[column + 2] ^= even;
-    adjusted[column + 3] ^= odd;
+    const even = multiplyByTwo[multiplyByTwo[state[column] ^ state[column + 2]]];
+    const odd = multiplyByTwo[multiplyByTwo[state[column + 1] ^ state[column + 3]]];
+    state[column] ^= even;
+    state[column + 1] ^= odd;
+    state[column + 2] ^= even;
+    state[column + 3] ^= odd;
   }
-  return mixColumns(adjusted);
+  mixInPlace(state);
+}
+
+/** @typedef {(round: number, operation: string, state: Uint8Array) => void} TraceStep */
+
+/** @param {Uint8Array} state @param {Uint8Array[]} keys @param {Uint8Array} scratch @param {TraceStep} [observe] */
+function encryptRounds(state, keys, scratch, observe) {
+  xorKey(state, keys[0]);
+  observe?.(0, 'addRoundKey', state);
+  for (let round = 1; round <= 10; round++) {
+    substitute(state, substitutionTable);
+    observe?.(round, 'subBytes', state);
+    rotateRows(state, scratch, 1);
+    observe?.(round, 'shiftRows', state);
+    if (round < 10) {
+      mixInPlace(state);
+      observe?.(round, 'mixColumns', state);
+    }
+    xorKey(state, keys[round]);
+    observe?.(round, 'addRoundKey', state);
+  }
+}
+
+/** @param {Uint8Array} state @param {Uint8Array[]} keys @param {Uint8Array} scratch @param {TraceStep} [observe] */
+function decryptRounds(state, keys, scratch, observe) {
+  for (let round = 10; round >= 0; round--) {
+    xorKey(state, keys[round]);
+    observe?.(round, 'AddRoundKey', state);
+    if (round === 0) break;
+    if (round < 10) {
+      inverseMixInPlace(state);
+      observe?.(round, 'InvMixColumns', state);
+    }
+    rotateRows(state, scratch, -1);
+    observe?.(round, 'InvShiftRows', state);
+    substitute(state, inverseSubstitutionTable);
+    observe?.(round, 'InvSubBytes', state);
+  }
+}
+
+/** Reuse the expanded key and execute the same rounds as the trace APIs.
+ * @param {Uint8Array} key
+ */
+export function createAes128(key) {
+  const { words, keys } = expandKey(key);
+  words.forEach(word => word.fill(0));
+  const scratch = new Uint8Array(16);
+  return {
+    /** @param {Uint8Array} block */
+    encryptInPlace(block) {
+      requireBlock(block, 'Block');
+      encryptRounds(block, keys, scratch);
+    },
+    /** @param {Uint8Array} block */
+    decryptInPlace(block) {
+      requireBlock(block, 'Block');
+      decryptRounds(block, keys, scratch);
+    },
+    clear() {
+      keys.forEach(round => round.fill(0));
+      scratch.fill(0);
+    },
+  };
+}
+
+/** @param {Uint8Array} message @param {Uint8Array} key */
+export function encryptBlock(message, key) {
+  requireBlock(message, 'Message');
+  const schedule = expandKey(key);
+  const ciphertext = Uint8Array.from(message);
+  /** @type {{round: number, state: Uint8Array, stages: Record<string, Uint8Array>}[]} */
+  const rounds = [];
+  /** @type {Record<string, Uint8Array>} */
+  let stages = {};
+  encryptRounds(ciphertext, schedule.keys, new Uint8Array(16), (round, operation, state) => {
+    stages[operation] = state.slice();
+    if (operation === 'addRoundKey') {
+      rounds.push({ round, state: state.slice(), stages });
+      stages = {};
+    }
+  });
+  return { ...schedule, rounds, ciphertext };
 }
 
 /** @param {Uint8Array} ciphertext @param {Uint8Array} key */
 export function decryptBlock(ciphertext, key) {
   requireBlock(ciphertext, 'Ciphertext');
   const schedule = expandKey(key);
+  const plaintext = Uint8Array.from(ciphertext);
+  /** @type {{round: number, operation: string, state: Uint8Array}[]} */
   const steps = [];
-  let state = ciphertext.slice();
-  for (let round = 10; round >= 0; round--) {
-    state = addRoundKey(state, schedule.keys[round]);
-    steps.push({ round, operation: 'AddRoundKey', state });
-    if (round === 0) break;
-    if (round < 10) {
-      state = inverseMixColumns(state);
-      steps.push({ round, operation: 'InvMixColumns', state });
-    }
-    const input = state;
-    state = Uint8Array.from({ length: 16 }, (_, index) => {
-      const row = index % 4;
-      return input[4 * ((Math.floor(index / 4) + 4 - row) % 4) + row];
-    });
-    steps.push({ round, operation: 'InvShiftRows', state });
-    state = Uint8Array.from(state, byte => INVERSE_SBOX[byte]);
-    steps.push({ round, operation: 'InvSubBytes', state });
-  }
-  return { ...schedule, plaintext: state, steps };
+  decryptRounds(plaintext, schedule.keys, new Uint8Array(16), (round, operation, state) => {
+    steps.push({ round, operation, state: state.slice() });
+  });
+  return { ...schedule, plaintext, steps };
 }
 
 // Compare calculated bytes without assuming that a successful call means a match.

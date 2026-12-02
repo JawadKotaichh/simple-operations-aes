@@ -1,6 +1,6 @@
 import { binaryExercise, generatedExercise } from './exercises.js';
 import { appBasePath, initializeNavigation, navigateTo, pageLink } from './navigation.js';
-import { PILOT_ORIGIN, setupWorkshopBridge, workshopValue } from './workshop-sync.js';
+import { PILOT_ORIGIN, workshopValue } from './workshop-sync.js';
 import { animateByteFlow, clearByteMotion, hexByte, sourceBytes } from './byte-motion.js';
 import {parseAsciiBlock, parseBlock, serialize, stateMatrix, encryptBlock, decryptBlock, shiftRows, SBOX, INVERSE_SBOX, MUL2, MUL3, hammingDistance} from './aes.js';
 const $ = id => document.getElementById(id);
@@ -1127,7 +1127,6 @@ function exportComparison(includeInputs) {
 }
 $('export-report').addEventListener('click', () => exportComparison(false));
 $('export-full-report').addEventListener('click', () => exportComparison(true));
-const recipeKey = 'hexfield-public-recipes-v1';
 
 function currentPublicRecipe() {
   if (serialize(comparisonInputs[0]) !== REFERENCE_MESSAGE || serialize(comparisonInputs[1]) !== REFERENCE_KEY) return null;
@@ -1205,24 +1204,6 @@ function assignWorkshopProgress(value) {
   challengeBest = value.challengeBest;
   lastChallengeMisses = value.lastChallengeMisses;
 }
-setupWorkshopBridge($('connect-workshop-sync'), {
-  preferences: { key: 'hexfield-appearance', apply: workshopTheme },
-  experiment: {
-    key: recipeKey,
-    apply() { /* Existing synced recipes are retained without a Playground editor. */ },
-  },
-  progress: {
-    key: storageKey,
-    apply(value) {
-      if (value) {
-        assignWorkshopProgress(workshopValue('progress', value));
-        renderLesson();
-        renderRemediation();
-      } else resetLearningProgress();
-      $('progress-status').textContent = 'Progress updated from Cloud Vault.';
-    },
-  },
-});
 try {
   const stored = JSON.parse(localStorage.getItem(storageKey) || 'null');
   if (stored && typeof stored === 'object') {
@@ -2119,6 +2100,12 @@ document.querySelector('.mobile-nav details').addEventListener('keydown', event 
   }
 });
 let connectedAddress;
+for (const link of document.querySelectorAll('[data-connected-nav]')) {
+  if (PILOT_ORIGIN) {
+    link.href = PILOT_ORIGIN + '/connected';
+    link.hidden = false;
+  }
+}
 window.addEventListener('hexfield:navigation', ({ detail }) => {
   if (detail.path !== '/connected') {
     connectedAddress = undefined;
@@ -2159,26 +2146,26 @@ async function showConnectivity() {
   const connection = navigator.onLine ? 'Online' : 'Offline';
   const output = $('connectivity');
   if (!navigator.serviceWorker || (offlineRegistrationFailed && !navigator.serviceWorker.controller)) {
-    output.textContent = `${connection}. Offline support is unavailable. Sync is not configured.`;
+    output.textContent = `${connection}. Offline support is unavailable.`;
     return;
   }
   if (!navigator.serviceWorker?.controller) {
-    output.textContent = `${connection}. Offline app still preparing. Sync is not configured.`;
+    output.textContent = `${connection}. Offline app still preparing.`;
     return;
   }
-  output.textContent = `${connection}. Checking offline availability. Sync is not configured.`;
+  output.textContent = `${connection}. Checking offline availability.`;
   try {
     // Keep this cache name and shell list aligned with the service worker.
     const names = await caches.keys();
-    const cacheName = 'hexfield-shell-v62' + (appBasePath === '/' ? '' : ':' + appBasePath);
+    const cacheName = 'hexfield-shell-v65' + (appBasePath === '/' ? '' : ':' + appBasePath);
     if (!names.includes(cacheName)) throw new Error('Shell cache missing');
     const cache = await caches.open(cacheName);
-    const required = ['', 'index.html', 'style.css', 'src/app.js', 'src/navigation.js', 'src/exercises.js', 'src/aes.js', 'src/aesx-draft.js', 'src/protect-preview.js', 'src/byte-motion.js', 'src/baesball.js', 'src/baesball-field.js'].map(path => appBasePath + path);
+    const required = ['', 'index.html', 'style.css', 'src/app.js', 'src/navigation.js', 'src/exercises.js', 'src/aes.js', 'src/secure.js', 'src/aesx-draft.js', 'src/protect-preview.js', 'src/byte-motion.js', 'src/baesball.js', 'src/baesball-field.js'].map(path => appBasePath + path);
     const cached = await Promise.all(required.map(path => cache.match(new URL(path, location.origin).href)));
     if (run !== connectivityCheck) return;
-    output.textContent = `${connection}. ${cached.every(Boolean) ? 'Offline app available.' : 'Offline app not ready; cached resources are missing.'} Sync is not configured.`;
+    output.textContent = `${connection}. ${cached.every(Boolean) ? 'Offline app available.' : 'Offline app not ready; cached resources are missing.'}`;
   } catch {
-    if (run === connectivityCheck) output.textContent = `${connection}. Offline app availability could not be verified. Sync is not configured.`;
+    if (run === connectivityCheck) output.textContent = `${connection}. Offline app availability could not be verified.`;
   }
 }
 for (const event of ['online', 'offline']) window.addEventListener(event, showConnectivity);

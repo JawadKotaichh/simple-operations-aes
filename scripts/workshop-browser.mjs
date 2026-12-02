@@ -28,7 +28,7 @@ try {
   const hex = selector => page.locator(selector).textContent();
   const goto = route => page.goto(origin + route);
 
-  for (const route of ['/', '/lab', '/academy', '/playground', '/protect', '/saved', '/keys', '/help']) {
+  for (const route of ['/', '/lab', '/academy', '/playground', '/protect', '/help']) {
     await goto(route);
     assert.deepEqual(await page.locator('[data-page]:visible').evaluateAll(nodes => [...new Set(nodes.map(node => node.dataset.page))]), [route]);
   }
