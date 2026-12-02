@@ -23,6 +23,7 @@ Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Use **Connected** in the na
 | `/lab` | Trace AES-128 encryption or decryption round by round, inspect individual bytes, and review all 11 round keys and 44 expanded words. Decrypt takes one ciphertext block in hex or printable ASCII and the original key. `/showcase` and `/explore` also open the Lab. |
 | `/academy` | Work through nine lessons with computed examples, practice exercises, and a mastery challenge. |
 | `/playground` | Run a trace, compare two executions, and measure the effect of flipping a bit. |
+| `/baesball` | Time Eve’s swings to intercept encrypted pitches, try one of three AES keys per hit, and solve the conversation from the recovered clues. |
 | `/protect` | Encrypt text or files with a password, or open an AESX file. Key and batch options are under Advanced. |
 | `/saved` | Search, open, download, rename, import, and remove encrypted files saved in this browser. |
 | `/keys` | Generate or import a key, save it with password protection, or unlock an existing saved key. |

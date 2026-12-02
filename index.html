@@ -5,7 +5,7 @@
 <header>
   <a class="brand" href="/"><span aria-hidden="true">✳</span> HEXFIELD</a>
   <nav aria-label="Main navigation">
-    <a href="/lab">Lab</a><a href="/academy">Academy</a><a href="/playground">Playground</a><a href="/protect">Encrypt &amp; Open</a><a href="/help">Help</a>
+    <a href="/lab">Lab</a><a href="/academy">Academy</a><a href="/playground">Playground</a><a href="/baesball">BAESBALL</a><a href="/protect">Encrypt &amp; Open</a><a href="/help">Help</a>
     <a href="/connected" data-connected-nav hidden>Connected</a>
   </nav>
   <button type="button" id="theme-toggle" class="icon-control theme-toggle" aria-label="Switch to light theme" title="Switch to light theme">
@@ -13,7 +13,7 @@
     <span class="theme-moon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.9 13.35A9 9 0 0 1 10.65 3.1a9 9 0 1 0 10.25 10.25Z"/></svg></span>
   </button>
 </header>
-<nav class="mobile-nav" aria-label="Mobile navigation"><a href="/lab">Lab</a><a href="/academy">Learn</a><a href="/playground">Experiment</a><a href="/protect">Encrypt &amp; Open</a><details><summary>More</summary><div><a href="/saved">Saved files</a><a href="/keys">Keys</a><a href="/help">Help</a><a href="/connected" data-connected-nav hidden>Connected</a></div></details></nav>
+<nav class="mobile-nav" aria-label="Mobile navigation"><a href="/lab">Lab</a><a href="/academy">Learn</a><a href="/playground">Experiment</a><a href="/protect">Encrypt &amp; Open</a><details><summary>More</summary><div><a href="/baesball">BAESBALL</a><a href="/saved">Saved files</a><a href="/keys">Keys</a><a href="/help">Help</a><a href="/connected" data-connected-nav hidden>Connected</a></div></details></nav>
 <main id="top">
 <section id="home" class="hero active-page" data-page="/">
   <div><h1>See what happens <em>inside AES.</em></h1><a class="primary link" href="/lab">Open AES Lab <span aria-hidden="true">↗</span></a></div>
@@ -168,6 +168,64 @@
 <details><summary>View operation differences for this round</summary><table id="stage-distance-table"><caption>Bits differing by operation</caption><thead><tr><th scope="col">Operation</th><th scope="col">Differing bits out of 128</th></tr></thead><tbody></tbody></table></details>
 <a href="/lab#round-label" id="compare-inspect">Inspect execution A in Lab</a> <a href="/lab#round-label" id="compare-inspect-b">Inspect execution B in Lab</a></div></section>
 
+<section data-page="/baesball" id="baesball">
+  <div class="page-heading baes-heading">
+    <h2>B<span>AES</span>BALL</h2>
+    <button type="button" class="secondary" id="baes-restart" hidden>New game</button>
+  </div>
+  <div class="baes-layout">
+    <div class="baes-field-card">
+      <div class="baes-scoreboard">
+        <div><span>Pitch</span><strong id="baes-count">0 / 6</strong></div>
+        <div><span>Hits</span><strong id="baes-hits">0</strong></div>
+        <div><span>Decoded</span><strong id="baes-decoded">0</strong></div>
+      </div>
+      <div class="baes-field" id="baes-field">
+        <canvas id="baes-diamond" width="960" height="580" aria-hidden="true"></canvas>
+        <div class="baes-field-tag" id="baes-field-tag" aria-hidden="true">ON DECK</div>
+        <div class="baes-timing" id="baes-timing" aria-hidden="true"><span></span><i></i></div>
+      </div>
+    <article class="baes-replay" id="baes-replay" aria-labelledby="baes-replay-heading" hidden>
+      <div class="panel-title">
+        <h3 id="baes-replay-heading">Decrypting</h3>
+        <button type="button" class="secondary" id="baes-skip">Skip animation</button>
+      </div>
+      <div class="operation-flow baes-operation" id="baes-operation">
+        <div class="flow-matrix"><span class="matrix-label">Input</span><div id="baes-input"></div></div>
+        <div class="operation-gate"><strong id="baes-op-symbol"></strong><span id="baes-op-name"></span></div>
+        <div class="flow-matrix"><span class="matrix-label">Output</span><div id="baes-output"></div></div>
+        <div class="byte-motion-layer" id="baes-motion" aria-hidden="true"></div>
+      </div>
+      <progress id="baes-replay-progress" aria-label="AES decryption progress"></progress>
+    </article>
+    <article class="baes-question" id="baes-question" aria-labelledby="baes-question-heading" hidden>
+      <h3 id="baes-question-heading" tabindex="-1">What were Alice and Bob talking about?</h3>
+      <div id="baes-answers" class="baes-answers" role="group" aria-label="Select one answer"></div>
+      <p id="baes-verdict" role="status"></p>
+      <button type="button" class="primary" id="baes-again" hidden>Play again</button>
+    </article>
+      <div class="baes-controls">
+        <div role="status"><strong id="baes-field-result"></strong><span id="baes-status">Swing as the ball crosses the strike ring.</span></div>
+        <button type="button" class="primary" id="baes-action" aria-keyshortcuts="Space" disabled>Play ball <kbd aria-hidden="true">Space</kbd></button>
+      </div>
+    </div>
+    <aside class="baes-sidebar" aria-label="Eve's dugout">
+      <article class="baes-keys">
+        <h3>Eve’s keys</h3>
+        <div id="baes-key-choices" class="baes-key-choices">
+          <button type="button" disabled><span>K1</span><code></code></button>
+          <button type="button" disabled><span>K2</span><code></code></button>
+          <button type="button" disabled><span>K3</span><code></code></button>
+        </div>
+        <div id="baes-sealed" class="baes-sealed" hidden><span>Ciphertext</span><code id="baes-cipher"></code></div>
+      </article>
+      <article class="baes-intercepts">
+        <h3>Intercepts</h3>
+        <ol id="baes-log" aria-label="Intercepted messages"></ol>
+      </article>
+    </aside>
+  </div>
+</section>
 <section data-page="/protect" id="protect" class="file-workspace">
   <div class="page-heading"><h2>Encrypt &amp; Open</h2><nav class="file-navigation" aria-label="File tools"><a href="/saved">Saved files</a><a href="/keys">Keys</a></nav></div>
   <div class="protect-tabs" role="tablist" aria-label="Encrypt or open">

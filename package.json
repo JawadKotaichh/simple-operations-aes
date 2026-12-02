@@ -10,7 +10,7 @@
     "build": "node scripts/build.js",
     "check": "node --check src/aes.js && node --check src/app.js && node --check src/secure.js && node --check sw.js && node --check server.js",
     "verify": "npm run check && npm run lint && npm run typecheck && npm test && npm run build && node scripts/verify-build.js",
-    "test:browser": "node scripts/workshop-browser.mjs && node scripts/protect-browser.mjs",
+    "test:browser": "node scripts/workshop-browser.mjs && node scripts/protect-browser.mjs && node scripts/baesball-browser.mjs",
     "test:protect": "node scripts/protect-browser.mjs",
     "test:connected-ui": "node scripts/connected-ui-browser.mjs",
     "typecheck": "tsc -p tsconfig.json",

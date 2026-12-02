@@ -3,6 +3,7 @@ const pages = new Map([
   ['/lab', { name: 'AES Lab', section: 'showcase' }],
   ['/academy', { name: 'Academy', section: 'academy' }],
   ['/playground', { name: 'Playground', section: 'playground' }],
+  ['/baesball', { name: 'BAESBALL', section: 'baesball' }],
   ['/protect', { name: 'Encrypt & Open', section: 'protect' }],
   ['/saved', { name: 'Saved files', section: 'saved' }],
   ['/keys', { name: 'Keys', section: 'keys' }],

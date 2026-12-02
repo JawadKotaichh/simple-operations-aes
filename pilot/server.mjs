@@ -17,7 +17,8 @@ const connectedFiles = new Map([
 const workshopFiles = new Map([
   ...appPagePaths.map(path => [path, 'index.html']),
   ...['style.css', 'sw.js', 'src/app.js', 'src/navigation.js', 'src/workshop-sync.js', 'src/exercises.js',
-    'src/aes.js', 'src/aesx-draft.js', 'src/secure.js', 'src/protect-preview.js'].map(path => ['/' + path, path]),
+    'src/aes.js', 'src/aesx-draft.js', 'src/secure.js', 'src/protect-preview.js', 'src/byte-motion.js',
+    'src/baesball.js', 'src/baesball-field.js'].map(path => ['/' + path, path]),
 ]);
 
 function reject(condition, status, message) {
