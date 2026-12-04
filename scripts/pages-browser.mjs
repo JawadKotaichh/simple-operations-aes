@@ -38,11 +38,13 @@ try {
   assert.equal(new URL(page.url()).pathname, base + 'lab');
   assert.equal(await page.locator('section.active-page').getAttribute('id'), 'showcase');
   await context.setOffline(true);
-  await page.goto(origin + base + 'protect/#vault');
-  assert.equal(await page.locator('section.active-page').getAttribute('id'), 'saved');
-  assert.equal(new URL(page.url()).pathname, base + 'saved');
-  await page.goto(origin + base + 'keys/');
-  assert.equal(await page.locator('section.active-page').getAttribute('id'), 'keys');
+  await page.goto(origin + base + 'protect/#receive');
+  assert.equal(await page.locator('section.active-page').getAttribute('id'), 'protect');
+  assert.equal(new URL(page.url()).pathname, base + 'protect/');
+  for (const legacyPath of ['protect/#vault', 'saved/', 'keys/']) {
+    await page.goto(origin + base + legacyPath);
+    assert.equal(await page.locator('section.active-page').getAttribute('id'), 'protect', legacyPath);
+  }
   assert.ok(requests.every(url => url.origin === origin && url.pathname.startsWith(base)));
   console.log('Static navigation, deep links and offline reload passed at ' + base);
 } finally {
